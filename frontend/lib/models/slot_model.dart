@@ -1,0 +1,94 @@
+enum SlotStatus {
+  available('AVAILABLE', 'Available'),
+  booked('BOOKED', 'Booked');
+
+  const SlotStatus(this.apiValue, this.label);
+
+  /// Value stored by the backend (`AVAILABLE` / `BOOKED`).
+  final String apiValue;
+
+  /// Human-readable name for the UI.
+  final String label;
+
+  static SlotStatus fromApi(String value) {
+    for (final status in values) {
+      if (status.apiValue == value) return status;
+    }
+    return SlotStatus.available;
+  }
+}
+
+class Slot {
+  const Slot({
+    required this.id,
+    required this.date,
+    required this.startTime,
+    required this.endTime,
+    required this.status,
+    this.hasBookings = false,
+  });
+
+  final int id;
+
+  /// Calendar date as `YYYY-MM-DD`.
+  final String date;
+
+  /// 24-hour start time as `HH:MM`.
+  final String startTime;
+
+  /// 24-hour end time as `HH:MM`.
+  final String endTime;
+
+  final SlotStatus status;
+
+  /// True when any booking (confirmed or cancelled) references this slot.
+  /// The backend refuses to delete slots with existing bookings.
+  final bool hasBookings;
+
+  Slot copyWith({
+    int? id,
+    String? date,
+    String? startTime,
+    String? endTime,
+    SlotStatus? status,
+    bool? hasBookings,
+  }) {
+    return Slot(
+      id: id ?? this.id,
+      date: date ?? this.date,
+      startTime: startTime ?? this.startTime,
+      endTime: endTime ?? this.endTime,
+      status: status ?? this.status,
+      hasBookings: hasBookings ?? this.hasBookings,
+    );
+  }
+
+  factory Slot.fromJson(Map<String, dynamic> json) {
+    return Slot(
+      id: (json['id'] as num).toInt(),
+      date: _firstTen(json['date'] as String),
+      startTime: _firstFive(json['startTime'] as String),
+      endTime: _firstFive(json['endTime'] as String),
+      status: SlotStatus.fromApi(json['status'] as String? ?? 'AVAILABLE'),
+      hasBookings: json['hasBookings'] as bool? ?? false,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'date': date,
+      'startTime': startTime,
+      'endTime': endTime,
+      'status': status.apiValue,
+      'hasBookings': hasBookings,
+    };
+  }
+
+  // Prisma returns `date` as an ISO timestamp (2026-12-16T00:00:00.000Z).
+  static String _firstTen(String value) =>
+      value.length > 10 ? value.substring(0, 10) : value;
+
+  static String _firstFive(String value) =>
+      value.length > 5 ? value.substring(0, 5) : value;
+}

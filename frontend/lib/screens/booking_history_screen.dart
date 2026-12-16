@@ -1,0 +1,311 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../models/booking_model.dart';
+import '../providers/auth_provider.dart';
+import '../providers/booking_provider.dart';
+import '../theme/app_theme.dart';
+import '../utils/formatting.dart';
+import '../widgets/error_banner.dart';
+import '../widgets/status_badge.dart';
+import '../widgets/state_views.dart';
+import 'available_slots_screen.dart';
+
+enum _BookingTab { upcoming, history }
+
+class BookingHistoryScreen extends StatefulWidget {
+  const BookingHistoryScreen({super.key});
+
+  @override
+  State<BookingHistoryScreen> createState() => _BookingHistoryScreenState();
+}
+
+class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
+  _BookingTab _tab = _BookingTab.upcoming;
+  bool _loading = true;
+  String? _error;
+  List<Booking> _upcoming = [];
+  List<Booking> _history = [];
+  int? _cancellingId;
+  int _requestId = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadBookings());
+  }
+
+  bool _isUpcoming(Booking booking) {
+    final slot = booking.slot;
+    if (booking.status != BookingStatus.confirmed || slot == null) {
+      return false;
+    }
+    return slot.date.compareTo(todayIsoDate()) >= 0;
+  }
+
+  Future<void> _loadBookings({bool showSpinner = true}) async {
+    final requestId = ++_requestId;
+    if (showSpinner) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final results = await Future.wait([
+        context.read<BookingProvider>().fetchMyBookings(filter: 'upcoming'),
+        context.read<BookingProvider>().fetchMyBookings(filter: 'history'),
+      ]);
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _upcoming = results[0];
+        // The backend's "history" filter returns every booking; keep the tabs
+        // disjoint by moving still-upcoming confirmed bookings to Upcoming.
+        _history = results[1].where((b) => !_isUpcoming(b)).toList();
+        _error = null;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _error = error.toString().replaceFirst('Exception: ', '');
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _browseSlots() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const AvailableSlotsScreen()),
+    );
+    if (!mounted) return;
+    await _loadBookings();
+  }
+
+  Future<void> _confirmCancel(Booking booking) async {
+    final slot = booking.slot;
+    final details = slot == null
+        ? 'This frees the slot for someone else. This cannot be undone.'
+        : '${formatSlotDate(slot.date)}, '
+              '${formatTimeRange(slot.startTime, slot.endTime)}\n\n'
+              'This frees the slot for someone else. This cannot be undone.';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Cancel this booking?'),
+        content: Text(details),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Keep booking'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Cancel booking'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final bookingProvider = context.read<BookingProvider>();
+    setState(() {
+      _cancellingId = booking.id;
+      _error = null;
+    });
+    try {
+      await bookingProvider.cancelBooking(booking.id);
+      if (!mounted) return;
+      setState(() => _cancellingId = null);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Booking cancelled. The slot is available again.'),
+          ),
+        );
+      await _loadBookings(showSpinner: false);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _cancellingId = null;
+        _error = error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = context.watch<AuthProvider>().user;
+    if (user == null) return const SizedBox.shrink();
+    final textTheme = Theme.of(context).textTheme;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('My Bookings')),
+      body: SafeArea(child: _buildBody(textTheme)),
+    );
+  }
+
+  Widget _buildBody(TextTheme textTheme) {
+    if (_loading) return const LoadingView(message: 'Loading your bookings…');
+    if (_error != null && _upcoming.isEmpty && _history.isEmpty) {
+      return ErrorView(message: _error!, onRetry: _loadBookings);
+    }
+
+    final visible = _tab == _BookingTab.upcoming ? _upcoming : _history;
+    final isCancelling = _cancellingId != null;
+
+    return RefreshIndicator(
+      onRefresh: () => _loadBookings(showSpinner: false),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.xl,
+        ),
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SegmentedButton<_BookingTab>(
+                    segments: const [
+                      ButtonSegment(
+                        value: _BookingTab.upcoming,
+                        label: Text('Upcoming'),
+                      ),
+                      ButtonSegment(
+                        value: _BookingTab.history,
+                        label: Text('History'),
+                      ),
+                    ],
+                    selected: {_tab},
+                    onSelectionChanged: isCancelling
+                        ? null
+                        : (selection) => setState(() => _tab = selection.first),
+                    expandedInsets: EdgeInsets.zero,
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    ErrorBanner(message: _error!),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  if (visible.isEmpty)
+                    _tab == _BookingTab.upcoming
+                        ? EmptyView(
+                            icon: Icons.event_available_outlined,
+                            title: 'No upcoming bookings',
+                            message: 'When you book an available slot, your confirmed appointment will show up here.',
+                            action: FilledButton.icon(
+                              onPressed: _browseSlots,
+                              icon: const Icon(Icons.search),
+                              label: const Text('Browse available slots'),
+                            ),
+                          )
+                        : const EmptyView(
+                            icon: Icons.history,
+                            title: 'No past bookings yet',
+                            message: 'Past and cancelled appointments will appear here.',
+                          )
+                  else
+                    for (final booking in visible)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: _BookingCard(
+                          booking: booking,
+                          isCancelling: _cancellingId == booking.id,
+                          isBusy: isCancelling,
+                          onCancel: _isUpcoming(booking)
+                              ? () => _confirmCancel(booking)
+                              : null,
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BookingCard extends StatelessWidget {
+  const _BookingCard({
+    required this.booking,
+    required this.isCancelling,
+    required this.isBusy,
+    required this.onCancel,
+  });
+
+  final Booking booking;
+  final bool isCancelling;
+  final bool isBusy;
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final slot = booking.slot;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: slot == null
+                      ? Text(
+                          'Slot details unavailable',
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              formatTimeRange(slot.startTime, slot.endTime),
+                              style: textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              formatSlotDate(slot.date),
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: AppColors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                StatusBadge.booking(booking.status),
+              ],
+            ),
+            if (onCancel != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              OutlinedButton.icon(
+                onPressed: isBusy ? null : onCancel,
+                icon: isCancelling
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.close),
+                label: Text(isCancelling ? 'Cancelling…' : 'Cancel booking'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

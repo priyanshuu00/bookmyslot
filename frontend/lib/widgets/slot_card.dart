@@ -1,0 +1,76 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../models/slot_model.dart';
+import '../theme/app_theme.dart';
+import '../utils/formatting.dart';
+import 'status_badge.dart';
+
+/// Flat outlined card showing a slot's time range, date, and status.
+class SlotCard extends StatelessWidget {
+  const SlotCard({super.key, required this.slot, this.trailing, this.onTap});
+
+  final Slot slot;
+
+  /// Optional action area shown below the slot details (for example a Book
+  /// or Edit button).
+  final Widget? trailing;
+
+  /// When set, the whole card becomes tappable and shows a chevron.
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Card(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          formatTimeRange(slot.startTime, slot.endTime),
+                          style: textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          formatSlotDate(slot.date),
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  StatusBadge.slot(slot.status),
+                  if (onTap != null) ...[
+                    const SizedBox(width: AppSpacing.sm),
+                    const Icon(
+                      Icons.chevron_right,
+                      color: AppColors.onSurfaceVariant,
+                    ),
+                  ],
+                ],
+              ),
+              if (trailing != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                trailing!,
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

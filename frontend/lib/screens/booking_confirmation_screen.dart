@@ -1,0 +1,193 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../models/slot_model.dart';
+import '../providers/booking_provider.dart';
+import '../providers/slot_provider.dart';
+import '../theme/app_theme.dart';
+import '../utils/formatting.dart';
+import '../widgets/error_banner.dart';
+import '../widgets/status_badge.dart';
+import 'booking_history_screen.dart';
+
+class BookingConfirmationScreen extends StatefulWidget {
+  const BookingConfirmationScreen({super.key, required this.slot});
+
+  final Slot slot;
+
+  @override
+  State<BookingConfirmationScreen> createState() =>
+      _BookingConfirmationScreenState();
+}
+
+class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
+  bool _submitting = false;
+  String? _error;
+
+  Future<void> _confirm() async {
+    if (_submitting) return;
+    final bookingProvider = context.read<BookingProvider>();
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await bookingProvider.createBooking(slotId: widget.slot.id);
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      final navigator = Navigator.of(context);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Booking confirmed. Find it under My Bookings.'),
+          ),
+        );
+      navigator.pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => const BookingHistoryScreen()),
+        (route) => route.isFirst,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final slot =
+        context.watch<SlotProvider>().findById(widget.slot.id) ?? widget.slot;
+    final isAvailable = slot.status == SlotStatus.available;
+    final bannerMessage = !isAvailable
+        ? 'This slot is no longer available. Please choose another slot.'
+        : _error;
+
+    return PopScope(
+      canPop: !_submitting,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Confirm booking')),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.xl,
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.calendar_today_outlined,
+                                  size: 20,
+                                  color: AppColors.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    'Selected slot',
+                                    style: textTheme.titleMedium,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Text(
+                              formatSlotDate(slot.date),
+                              style: textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              formatTimeRange(slot.startTime, slot.endTime),
+                              style: textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            StatusBadge.slot(slot.status),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceContainer,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.info_outline,
+                            size: 20,
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Text(
+                              'Slots are first-come, first-served. Your booking is confirmed only after you tap Confirm booking and the request succeeds.',
+                              style: textTheme.bodyMedium,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (bannerMessage != null) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      ErrorBanner(message: bannerMessage),
+                    ],
+                    const SizedBox(height: AppSpacing.lg),
+                    FilledButton(
+                      onPressed: (_submitting || !isAvailable)
+                          ? null
+                          : _confirm,
+                      child: _submitting
+                          ? const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.onSurfaceVariant,
+                                  ),
+                                ),
+                                SizedBox(width: AppSpacing.sm),
+                                Text('Confirming…'),
+                              ],
+                            )
+                          : const Text('Confirm booking'),
+                    ),
+                    if (!isAvailable) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Choose another slot'),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

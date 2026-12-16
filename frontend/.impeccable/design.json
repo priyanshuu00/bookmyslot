@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T00:00:00.000Z",
+  "title": "Design System: BookMySlot",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Cobalt Ink",
+        "canonical": "#2F43B8",
+        "tonalRamp": ["#0B1554", "#14247A", "#2035A0", "#2F43B8", "#5A6AD4", "#8E9AE6", "#C1C8F4", "#E9ECFD"]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Cool Paper",
+        "canonical": "#FCFCFF",
+        "tonalRamp": ["#111318", "#2A2C34", "#45464F", "#6A6B75", "#9A9BA6", "#C5C6D0", "#E5E6EE", "#FCFCFF"]
+      },
+      "on-surface": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1A1B22",
+        "tonalRamp": ["#111318", "#1A1B22", "#2A2C34", "#45464F", "#6A6B75", "#9A9BA6", "#C5C6D0", "#F1F2F9"]
+      },
+      "available": {
+        "role": "semantic",
+        "displayName": "Leaf Green",
+        "canonical": "#146C43",
+        "tonalRamp": ["#052E1C", "#0A4A2D", "#0F5C3A", "#146C43", "#2E9A66", "#6BC79A", "#A9E5C6", "#D5F5E3"]
+      },
+      "booked": {
+        "role": "semantic",
+        "displayName": "Amber Ink",
+        "canonical": "#8A5300",
+        "tonalRamp": ["#3B2200", "#5C3600", "#7A4800", "#8A5300", "#C08020", "#E7B25C", "#FFD699", "#FFE3B8"]
+      },
+      "cancelled": {
+        "role": "semantic",
+        "displayName": "Signal Red",
+        "canonical": "#B3261E",
+        "tonalRamp": ["#410002", "#690005", "#9A1A14", "#B3261E", "#DC5B52", "#F29B94", "#FFC4BE", "#FFDAD6"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Brand name and largest welcome moment only." },
+      "headline": { "displayName": "Headline", "purpose": "Screen titles on auth screens." },
+      "title": { "displayName": "Title", "purpose": "App bar titles and section headings." },
+      "subtitle": { "displayName": "Subtitle", "purpose": "Slot time ranges and emphasized row text." },
+      "body": { "displayName": "Body", "purpose": "Form input text and primary reading copy." },
+      "body-small": { "displayName": "Body Small", "purpose": "Supporting lines, slot dates, helper and error text." },
+      "label": { "displayName": "Label", "purpose": "Buttons and segmented-control labels." },
+      "badge": { "displayName": "Badge", "purpose": "Status badge labels only." }
+    },
+    "shadows": [],
+    "motion": [
+      { "name": "state-layer", "value": "150ms cubic-bezier(0.2, 0, 0, 1)", "purpose": "Material default hover, press, and focus state layers on buttons, fields, and cards." }
+    ],
+    "breakpoints": [
+      { "name": "compact", "value": "0px", "purpose": "Phone layout; 16dp page gutters." },
+      { "name": "expanded", "value": "600px", "purpose": "Wider layout; 24dp page gutters, content capped at 440dp for auth forms." }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single filled Cobalt Ink action on a screen.",
+      "html": "<button class=\"ds-btn-primary\">Sign in</button>",
+      "css": ".ds-btn-primary { width: 100%; height: 52px; padding: 0 24px; border: none; border-radius: 12px; background: #2F43B8; color: #FFFFFF; font: 600 15px/1.2 Roboto, system-ui, sans-serif; letter-spacing: 0.1px; cursor: pointer; } .ds-btn-primary:hover { background: #2437A3; } .ds-btn-primary:focus-visible { outline: 3px solid #8E9AE6; outline-offset: 2px; } .ds-btn-primary:active { background: #1B2C8C; } .ds-btn-primary:disabled { background: #E9EAF2; color: #6A6B75; cursor: not-allowed; }"
+    },
+    {
+      "name": "Outlined Button",
+      "kind": "button",
+      "refersTo": "button-outlined",
+      "description": "Secondary action such as demo sign-in.",
+      "html": "<button class=\"ds-btn-outlined\">Sign in with demo account</button>",
+      "css": ".ds-btn-outlined { width: 100%; height: 52px; padding: 0 24px; border: 1.5px solid #2F43B8; border-radius: 12px; background: #FCFCFF; color: #2F43B8; font: 600 15px/1.2 Roboto, system-ui, sans-serif; cursor: pointer; } .ds-btn-outlined:hover { background: #DDE1FF; } .ds-btn-outlined:focus-visible { outline: 3px solid #8E9AE6; outline-offset: 2px; } .ds-btn-outlined:active { background: #C1C8F4; } .ds-btn-outlined:disabled { border-color: #C5C6D0; color: #6A6B75; cursor: not-allowed; }"
+    },
+    {
+      "name": "Text Button",
+      "kind": "button",
+      "refersTo": "button-text",
+      "description": "Low-emphasis navigation such as switching to register or signing out.",
+      "html": "<button class=\"ds-btn-text\">Create an account</button>",
+      "css": ".ds-btn-text { min-height: 48px; padding: 0 16px; border: none; border-radius: 12px; background: transparent; color: #2F43B8; font: 600 15px/1.2 Roboto, system-ui, sans-serif; cursor: pointer; } .ds-btn-text:hover { background: #DDE1FF; } .ds-btn-text:focus-visible { outline: 3px solid #8E9AE6; outline-offset: 2px; } .ds-btn-text:active { background: #C1C8F4; } .ds-btn-text:disabled { color: #6A6B75; cursor: not-allowed; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Filled Fog Fill input with 12px corners and a 16dp gutter.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Email</span><input class=\"ds-input\" type=\"email\" placeholder=\"you@example.com\" /></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 8px; } .ds-field-label { color: #45464F; font: 600 16px/1.4 Roboto, system-ui, sans-serif; } .ds-input { height: 56px; padding: 0 16px; border: 1px solid #6A6B75; border-radius: 12px; background: #F1F2F9; color: #1A1B22; font: 400 16px/1.5 Roboto, system-ui, sans-serif; } .ds-input::placeholder { color: #45464F; } .ds-input:hover { border-color: #1A1B22; } .ds-input:focus-visible { outline: 2px solid #2F43B8; outline-offset: 1px; border-color: #2F43B8; } .ds-input:disabled { background: #E9EAF2; color: #6A6B75; } .ds-input[aria-invalid=\"true\"] { border: 2px solid #B3261E; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "badge-available",
+      "description": "Pill badge pairing a text label with its semantic color; variants: available, booked/confirmed, cancelled.",
+      "html": "<span class=\"ds-badge ds-badge-available\">Available</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font: 700 12px/1.2 Roboto, system-ui, sans-serif; letter-spacing: 0.4px; white-space: nowrap; } .ds-badge-available { background: #D5F5E3; color: #146C43; } .ds-badge-booked { background: #FFE3B8; color: #8A5300; } .ds-badge-cancelled { background: #FFDAD6; color: #B3261E; }"
+    },
+    {
+      "name": "Slot Card",
+      "kind": "card",
+      "refersTo": "card-slot",
+      "description": "Flat outlined card showing a slot's time range, date, and status badge.",
+      "html": "<article class=\"ds-slot-card\"><div class=\"ds-slot-info\"><strong class=\"ds-slot-time\">09:00 – 10:00</strong><span class=\"ds-slot-date\">Wed, 16 Dec 2026</span></div><span class=\"ds-badge ds-badge-available\">Available</span></article>",
+      "css": ".ds-slot-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px; border: 1px solid #C5C6D0; border-radius: 12px; background: #FCFCFF; } .ds-slot-info { display: flex; flex-direction: column; gap: 8px; } .ds-slot-time { color: #1A1B22; font: 600 16px/1.4 Roboto, system-ui, sans-serif; } .ds-slot-date { color: #45464F; font: 400 14px/1.5 Roboto, system-ui, sans-serif; }"
+    },
+    {
+      "name": "Error Banner",
+      "kind": "custom",
+      "refersTo": "error-banner",
+      "description": "Inline form error shown above the form it refers to.",
+      "html": "<div class=\"ds-error-banner\" role=\"alert\"><span aria-hidden=\"true\">!</span><span>Invalid email or password</span></div>",
+      "css": ".ds-error-banner { display: flex; align-items: flex-start; gap: 16px; padding: 16px; border-radius: 12px; background: #FFDAD6; color: #410002; font: 400 14px/1.5 Roboto, system-ui, sans-serif; } .ds-error-banner > span:first-child { font-weight: 700; color: #B3261E; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Clear Timetable",
+    "overview": "BookMySlot is used in a hurry, often one-handed on a phone: someone checks what is open and claims a slot, or an admin scans a day and fixes it. The interface behaves like a clean, well-printed timetable: neutral paper surfaces, one confident cobalt accent for action, and status colors that read correctly at a glance and in bright daylight. Every screen is a calm vertical stack: title, short context line, form or list, one primary button.\n\nMaterial 3 provides the components and structure (filled, outlined, and text buttons; filled text fields; outlined cards; segmented controls; app bars). The visual world comes from precise, high-contrast tokens layered on top: deep ink text on cool near-white surfaces, 1px outline borders instead of shadows, and pill badges for slot and booking status. No gradients, no decorative imagery, no nested cards, no custom UI packages.",
+    "keyCharacteristics": [
+      "High-contrast light scheme: primary text at ~16.8:1, secondary text at ~9:1 on surface.",
+      "One cobalt accent for actions and focus; green, amber, and red are reserved for status.",
+      "Flat, bordered surfaces (1px outline) with rounded 12px corners; no drop shadows.",
+      "8dp spacing rhythm with 16dp gutters and 24dp section separation.",
+      "Text labels always accompany status color."
+    ],
+    "rules": [
+      { "name": "The One Blue Action Rule", "body": "Cobalt Ink is only for interactive action and focus. Never use blue to mean a status.", "section": "colors" },
+      { "name": "The Text-First Status Rule", "body": "Status is always a colored pill with a text label (`Available`, `Booked`, `Confirmed`, `Cancelled`). Color never carries meaning alone.", "section": "colors" }
+    ],
+    "dos": [
+      "Do keep body text at Ink (#1A1B22) on Cool Paper (#FCFCFF) and secondary text at Slate Ink (#45464F) — 4.5:1 is the floor, not the target.",
+      "Do use Cobalt Ink (#2F43B8) for exactly one primary action per screen.",
+      "Do pair every status color with its text label via `StatusBadge` using the semantic pairs (Available #146C43/#D5F5E3, Booked & Confirmed #8A5300/#FFE3B8, Cancelled #B3261E/#FFDAD6).",
+      "Do space with 8dp multiples (8/16/24/32) and use 16dp card and page padding.",
+      "Do use 12px corners for buttons, inputs, and cards, and keep surfaces flat with 1px borders.",
+      "Do validate fields on the client with the same rules as the backend (name ≥ 2 chars, valid email, password ≥ 6 chars on register)."
+    ],
+    "donts": [
+      "Don't use pure white (#FFFFFF) as the page background or add drop shadows/elevation to cards and app bars.",
+      "Don't use semantic green, amber, or red for buttons, links, or decoration.",
+      "Don't show status as a colored dot or colored text without the pill label.",
+      "Don't introduce a second font family, gradients, illustrations, or spacing values outside the 8dp scale.",
+      "Don't nest cards inside cards or place more than one filled primary button in the same view."
+    ]
+  }
+}

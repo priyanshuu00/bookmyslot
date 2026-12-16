@@ -1,0 +1,206 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../models/booking_model.dart';
+import '../providers/booking_provider.dart';
+import '../theme/app_theme.dart';
+import '../utils/formatting.dart';
+import '../widgets/error_banner.dart';
+import '../widgets/status_badge.dart';
+import '../widgets/state_views.dart';
+
+class AdminBookingsScreen extends StatefulWidget {
+  const AdminBookingsScreen({super.key});
+
+  @override
+  State<AdminBookingsScreen> createState() => _AdminBookingsScreenState();
+}
+
+class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
+  bool _loading = true;
+  String? _error;
+  List<Booking> _bookings = [];
+  int _requestId = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadBookings());
+  }
+
+  Future<void> _loadBookings({bool showSpinner = true}) async {
+    final requestId = ++_requestId;
+    if (showSpinner) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final bookings = await context.read<BookingProvider>().fetchAllBookings();
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _bookings = bookings;
+        _error = null;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _error = error.toString().replaceFirst('Exception: ', '');
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('All bookings')),
+      body: SafeArea(child: _buildBody(Theme.of(context).textTheme)),
+    );
+  }
+
+  Widget _buildBody(TextTheme textTheme) {
+    if (_loading) return const LoadingView(message: 'Loading all bookings…');
+    if (_error != null && _bookings.isEmpty) {
+      return ErrorView(message: _error!, onRetry: _loadBookings);
+    }
+    if (_bookings.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: () => _loadBookings(showSpinner: false),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: const [
+            SizedBox(height: 80),
+            EmptyView(
+              icon: Icons.receipt_long_outlined,
+              title: 'No bookings yet',
+              message: 'Bookings made by users will appear here with their contact details and slot time.',
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => _loadBookings(showSpinner: false),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.xl,
+        ),
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_error != null) ...[
+                    ErrorBanner(message: _error!),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  Text(
+                    '${_bookings.length} '
+                    '${_bookings.length == 1 ? 'booking' : 'bookings'}',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  for (final booking in _bookings)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: _AdminBookingCard(booking: booking),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AdminBookingCard extends StatelessWidget {
+  const _AdminBookingCard({required this.booking});
+
+  final Booking booking;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final slot = booking.slot;
+    final user = booking.user;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user?.name ?? 'Unknown user',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleMedium,
+                      ),
+                      if (user != null) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          user.email,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                StatusBadge.booking(booking.status),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            const Divider(),
+            const SizedBox(height: AppSpacing.md),
+            if (slot == null)
+              Text(
+                'Slot details unavailable',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                ),
+              )
+            else ...[
+              Text(
+                formatTimeRange(slot.startTime, slot.endTime),
+                style: textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                formatSlotDate(slot.date),
+                style: textTheme.bodyMedium?.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

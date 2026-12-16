@@ -1,0 +1,121 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+
+import '../models/booking_model.dart';
+import '../services/api_client.dart';
+import 'slot_provider.dart';
+
+/// Holds bookings and keeps [SlotProvider] in sync after changes.
+class BookingProvider extends ChangeNotifier {
+  BookingProvider(this._api, this._slots);
+
+  final ApiClient _api;
+  final SlotProvider _slots;
+  final List<Booking> _bookings = [];
+  bool _isLoading = false;
+
+  List<Booking> get bookings => List.unmodifiable(_bookings);
+  bool get isLoading => _isLoading;
+
+  /// GET `/api/bookings` (admin: every user's bookings)
+  Future<List<Booking>> fetchAllBookings() async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final response = await _api.dio.get('/api/bookings');
+      final bookings = _parseBookings(response.data);
+      _bookings
+        ..clear()
+        ..addAll(bookings);
+      return bookings;
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// GET `/api/bookings/my?filter=upcoming|history`
+  Future<List<Booking>> fetchMyBookings({String? filter}) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final response = await _api.dio.get(
+        '/api/bookings/my',
+        queryParameters: {'filter': ?filter},
+      );
+      final bookings = _parseBookings(response.data);
+      _bookings
+        ..clear()
+        ..addAll(bookings);
+      return bookings;
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// POST `/api/bookings` with `{ slotId }`
+  Future<Booking> createBooking({required int slotId}) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final response = await _api.dio.post(
+        '/api/bookings',
+        data: {'slotId': slotId},
+      );
+      final booking = _parseBooking(response.data);
+      _bookings.removeWhere((item) => item.id == booking.id);
+      _bookings.insert(0, booking);
+      await _refreshSlots();
+      return booking;
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// PATCH `/api/bookings/:id/cancel`
+  Future<Booking> cancelBooking(int bookingId) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final response = await _api.dio.patch('/api/bookings/$bookingId/cancel');
+      final booking = _parseBooking(response.data);
+      final index = _bookings.indexWhere((item) => item.id == booking.id);
+      if (index == -1) {
+        _bookings.insert(0, booking);
+      } else {
+        _bookings[index] = booking;
+      }
+      await _refreshSlots();
+      return booking;
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _refreshSlots() async {
+    try {
+      await _slots.fetchSlots();
+    } catch (_) {
+      // The booking change already succeeded; slots refresh on the next load.
+    }
+  }
+
+  static List<Booking> _parseBookings(Object? data) {
+    return (data as List).map((item) => _parseBooking(item)).toList();
+  }
+
+  static Booking _parseBooking(Object? data) {
+    return Booking.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+}
