@@ -89,7 +89,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Register screen validates and signs up a new user', (
+  testWidgets('Register validates, verifies OTP, and routes home', (
     WidgetTester tester,
   ) async {
     final backend = FakeBackend();
@@ -115,7 +115,46 @@ void main() {
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
     await tester.pumpAndSettle();
+    expect(find.text('Verify your email'), findsOneWidget);
+    expect(find.text('test@example.com'), findsOneWidget);
+    expect(find.textContaining('Resend code in'), findsOneWidget);
+    expect(await client.readToken(), isNull);
+
+    await tester.enterText(find.byType(TextFormField), '000000');
+    await tester.tap(find.widgetWithText(FilledButton, 'Verify & Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Invalid verification code'), findsOneWidget);
+    expect(find.text('Verify your email'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField), FakeBackend.validOtp);
+    await tester.tap(find.widgetWithText(FilledButton, 'Verify & Continue'));
+    await tester.pumpAndSettle();
     expect(find.text('Hello, Test'), findsOneWidget);
+    expect(find.text('No upcoming appointments'), findsOneWidget);
+    expect(await client.readToken(), isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Unverified login routes to Verify Email and verifies', (
+    WidgetTester tester,
+  ) async {
+    final backend = FakeBackend();
+    backend.addUnverifiedUser(
+      name: 'Pending User',
+      email: 'pending@example.com',
+      password: 'secret1',
+    );
+    final client = testApiClient(backend);
+    await _pumpApp(tester, client);
+
+    await _login(tester, 'pending@example.com', 'secret1');
+    expect(find.text('Verify your email'), findsOneWidget);
+    expect(find.text('pending@example.com'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField), FakeBackend.validOtp);
+    await tester.tap(find.widgetWithText(FilledButton, 'Verify & Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hello, Pending'), findsOneWidget);
     expect(find.text('No upcoming appointments'), findsOneWidget);
     expect(await client.readToken(), isNotNull);
     expect(tester.takeException(), isNull);

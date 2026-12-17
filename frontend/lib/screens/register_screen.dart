@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/error_banner.dart';
+import 'verify_email_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -33,14 +34,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _error = null);
     try {
-      await context.read<AuthProvider>().register(
+      final auth = context.read<AuthProvider>();
+      final needsVerification = await auth.register(
         _nameController.text,
         _emailController.text,
         _passwordController.text,
       );
       if (!mounted) return;
-      // AuthGate beneath this route already shows the new user's home.
-      Navigator.of(context).pop();
+      if (!needsVerification) {
+        // AuthGate beneath this route already shows the new user's home.
+        Navigator.of(context).pop();
+        return;
+      }
+      final email = auth.pendingEmail ?? _emailController.text.trim();
+      await Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => VerifyEmailScreen(email: email),
+        ),
+      );
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = error.toString().replaceFirst('Exception: ', ''));

@@ -34,6 +34,7 @@ class FakeBackend implements HttpClientAdapter {
         'email': 'aarav@example.com',
         'password': 'password123',
         'role': 'USER',
+        'isEmailVerified': true,
         'createdAt': ago(600),
       },
       {
@@ -42,6 +43,7 @@ class FakeBackend implements HttpClientAdapter {
         'email': 'admin@bookmyslot.com',
         'password': 'admin123',
         'role': 'ADMIN',
+        'isEmailVerified': true,
         'createdAt': ago(500),
       },
       {
@@ -50,6 +52,7 @@ class FakeBackend implements HttpClientAdapter {
         'email': 'neha@example.com',
         'password': 'password123',
         'role': 'USER',
+        'isEmailVerified': true,
         'createdAt': ago(400),
       },
     ]);
@@ -114,7 +117,29 @@ class FakeBackend implements HttpClientAdapter {
   final List<Map<String, dynamic>> slots = [];
   final List<Map<String, dynamic>> bookings = [];
   final Map<String, int> tokens = {};
+  final Map<String, String> otpCodes = {};
   final List<String> requests = [];
+
+  static const String validOtp = '123456';
+
+  /// Adds an unverified user for tests that start from the login screen.
+  void addUnverifiedUser({
+    required String name,
+    required String email,
+    required String password,
+  }) {
+    final normalized = email.trim().toLowerCase();
+    users.add({
+      'id': _nextUserId++,
+      'name': name,
+      'email': normalized,
+      'password': password,
+      'role': 'USER',
+      'isEmailVerified': false,
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+    });
+    otpCodes[normalized] = validOtp;
+  }
 
   int _nextUserId = 4;
   int _nextSlotId = 5;
@@ -213,21 +238,30 @@ class FakeBackend implements HttpClientAdapter {
         });
       }
       if (errors.isNotEmpty) return _validationError(errors);
-      if (users.any((u) => u['email'] == email)) {
+      final existing = users.where((u) => u['email'] == email).firstOrNull;
+      if (existing != null && existing['isEmailVerified'] == true) {
         return _error(409, 'Email already registered');
       }
-      final user = {
-        'id': _nextUserId++,
-        'name': name,
+      if (existing != null) {
+        existing['name'] = name;
+        existing['password'] = password;
+      } else {
+        users.add({
+          'id': _nextUserId++,
+          'name': name,
+          'email': email,
+          'password': password,
+          'role': 'USER',
+          'isEmailVerified': false,
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
+        });
+      }
+      otpCodes[email] = validOtp;
+      return _json(201, {
+        'requiresVerification': true,
         'email': email,
-        'password': password,
-        'role': 'USER',
-        'createdAt': DateTime.now().toUtc().toIso8601String(),
-      };
-      users.add(user);
-      final token = 'token-${_tokenCounter++}';
-      tokens[token] = user['id'] as int;
-      return _json(201, {'token': token, 'user': _publicUser(user)});
+        'message': 'Verification code sent to your email',
+      });
     }
 
     if (path == '/api/auth/login' && method == 'POST') {
@@ -237,9 +271,47 @@ class FakeBackend implements HttpClientAdapter {
           .where((u) => u['email'] == email && u['password'] == password)
           .firstOrNull;
       if (user == null) return _error(401, 'Invalid email or password');
+      if (user['isEmailVerified'] != true) {
+        return _json(403, {
+          'message': 'Please verify your email first',
+          'requiresVerification': true,
+          'email': user['email'],
+        });
+      }
       final token = 'token-${_tokenCounter++}';
       tokens[token] = user['id'] as int;
       return _json(200, {'token': token, 'user': _publicUser(user)});
+    }
+
+    if (path == '/api/auth/verify-email' && method == 'POST') {
+      final email = (body['email'] as String? ?? '').trim().toLowerCase();
+      final code = (body['code'] as String? ?? '').trim();
+      if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+        return _validationError([
+          {'path': 'code', 'message': 'Code must be 6 digits'},
+        ]);
+      }
+      final expected = otpCodes[email];
+      if (expected == null || expected != code) {
+        return _error(400, 'Invalid verification code');
+      }
+      final user = users.where((u) => u['email'] == email).firstOrNull;
+      if (user == null) return _error(400, 'No account found for this email');
+      otpCodes.remove(email);
+      user['isEmailVerified'] = true;
+      final token = 'token-${_tokenCounter++}';
+      tokens[token] = user['id'] as int;
+      return _json(200, {'token': token, 'user': _publicUser(user)});
+    }
+
+    if (path == '/api/auth/resend-otp' && method == 'POST') {
+      final email = (body['email'] as String? ?? '').trim().toLowerCase();
+      final user = users.where((u) => u['email'] == email).firstOrNull;
+      if (user == null || user['isEmailVerified'] == true) {
+        return _error(400, 'No unverified account found for this email');
+      }
+      otpCodes[email] = validOtp;
+      return _json(200, {'message': 'Verification code resent'});
     }
 
     // Every route below requires a valid token.

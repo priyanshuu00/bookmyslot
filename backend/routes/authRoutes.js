@@ -6,6 +6,8 @@ const router = express.Router();
 
 router.post('/register', authController.register);
 router.post('/login', authController.login);
+router.post('/verify-email', authController.verifyEmail);
+router.post('/resend-otp', authController.resendOtp);
 router.get('/me', authenticate, authController.getMe);
 
 module.exports = router;

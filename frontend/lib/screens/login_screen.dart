@@ -5,6 +5,7 @@ import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/error_banner.dart';
 import 'register_screen.dart';
+import 'verify_email_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -37,6 +38,13 @@ class _LoginScreenState extends State<LoginScreen> {
         _passwordController.text,
       );
       // AuthGate in main.dart switches to the role home when the user changes.
+    } on EmailVerificationRequired catch (verification) {
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => VerifyEmailScreen(email: verification.email),
+        ),
+      );
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = _errorMessage(error));

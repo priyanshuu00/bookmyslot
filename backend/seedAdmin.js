@@ -6,8 +6,8 @@ const prisma = require('./db');
   const password = await bcrypt.hash('admin123', 10);
   const admin = await prisma.user.upsert({
     where: { email: 'admin@bookmyslot.com' },
-    update: { name: 'Admin', password, role: 'ADMIN' },
-    create: { name: 'Admin', email: 'admin@bookmyslot.com', password, role: 'ADMIN' },
+    update: { name: 'Admin', password, role: 'ADMIN', isEmailVerified: true },
+    create: { name: 'Admin', email: 'admin@bookmyslot.com', password, role: 'ADMIN', isEmailVerified: true },
     select: { id: true, email: true, role: true },
   });
   console.log('Admin seeded:', admin);

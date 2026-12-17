@@ -49,7 +49,7 @@ void main() {
       expect(auth.isAdmin, isTrue);
     });
 
-    test('register rejects duplicates and validates input', () async {
+    test('register requires OTP verification then signs in', () async {
       await expectLater(
         auth.register('Copy Cat', 'aarav@example.com', 'password123'),
         throwsA(
@@ -72,14 +72,58 @@ void main() {
         ),
       );
 
-      final user = await auth.register(
+      final needsVerification = await auth.register(
         'New Person',
         'New@Example.com',
         'secret1',
       );
+      expect(needsVerification, isTrue);
+      expect(auth.pendingEmail, 'new@example.com');
+      expect(auth.user, isNull);
+      expect(await slotsApiToken(backend), isNull);
+
+      await auth.resendOtp(email: 'new@example.com');
+      expect(
+        backend.requests.any((r) => r.contains('/api/auth/resend-otp')),
+        isTrue,
+      );
+
+      await expectLater(
+        auth.login('new@example.com', 'secret1'),
+        throwsA(
+          isA<EmailVerificationRequired>().having(
+            (e) => e.email,
+            'email',
+            'new@example.com',
+          ),
+        ),
+      );
+      expect(auth.isLoggedIn, isFalse);
+
+      await expectLater(
+        auth.verifyEmail(email: 'new@example.com', code: '000000'),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'message',
+            contains('Invalid verification code'),
+          ),
+        ),
+      );
+
+      final user = await auth.verifyEmail(
+        email: 'new@example.com',
+        code: FakeBackend.validOtp,
+      );
       expect(user.role, UserRole.user);
       expect(user.email, 'new@example.com');
       expect(auth.user?.id, user.id);
+      expect(auth.pendingEmail, isNull);
+      expect(await slotsApiToken(backend), isNotEmpty);
+
+      await auth.logout();
+      final loggedIn = await auth.login('new@example.com', 'secret1');
+      expect(loggedIn.id, user.id);
     });
 
     test(
