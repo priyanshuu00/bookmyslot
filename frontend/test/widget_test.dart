@@ -160,6 +160,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Forgot password resets via OTP and returns to login', (
+    WidgetTester tester,
+  ) async {
+    final backend = FakeBackend();
+    final client = testApiClient(backend);
+    await _pumpApp(tester, client);
+
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Forgot password?'), findsOneWidget);
+    expect(find.text('Send reset code'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField), 'aarav@example.com');
+    await tester.tap(find.widgetWithText(FilledButton, 'Send reset code'));
+    await tester.pumpAndSettle();
+    expect(find.text('Check your email'), findsOneWidget);
+    expect(find.text('aarav@example.com'), findsOneWidget);
+    expect(find.textContaining('Resend code in'), findsOneWidget);
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), '000000');
+    await tester.enterText(fields.at(1), 'newpass1');
+    await tester.ensureVisible(
+      find.widgetWithText(FilledButton, 'Reset password'),
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Reset password'));
+    await tester.pumpAndSettle();
+    expect(find.text('Invalid reset code'), findsOneWidget);
+
+    await tester.enterText(fields.at(0), FakeBackend.validOtp);
+    await tester.ensureVisible(
+      find.widgetWithText(FilledButton, 'Reset password'),
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Reset password'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Password reset successful. Please sign in.'),
+      findsOneWidget,
+    );
+    expect(find.text('Welcome back'), findsOneWidget);
+
+    await _login(tester, 'aarav@example.com', 'newpass1');
+    expect(find.text('Hello, Aarav'), findsOneWidget);
+    expect(await client.readToken(), isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Signed-in session restores and expired token returns to login', (
     WidgetTester tester,
   ) async {

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/error_banner.dart';
+import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 import 'verify_email_screen.dart';
 
@@ -56,7 +57,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isLoading = context.watch<AuthProvider>().isLoading;
+    final auth = context.watch<AuthProvider>();
+    final isLoading = auth.isLoading;
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
@@ -165,7 +167,42 @@ class _LoginScreenState extends State<LoginScreen> {
                         return null;
                       },
                     ),
-                    const SizedBox(height: AppSpacing.lg),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: isLoading
+                            ? null
+                            : () async {
+                                final reset = await Navigator.of(context).push(
+                                  MaterialPageRoute<bool>(
+                                    builder: (_) =>
+                                        const ForgotPasswordScreen(),
+                                  ),
+                                );
+                                if (!context.mounted || reset != true) return;
+                                ScaffoldMessenger.of(context)
+                                  ..hideCurrentSnackBar()
+                                  ..showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Password reset successful. Please sign in.',
+                                      ),
+                                    ),
+                                  );
+                              },
+                        child: const Text('Forgot password?'),
+                      ),
+                    ),
+                    if (isLoading && auth.isWakingUp) ...[
+                      Text(
+                        'Waking up server, please wait...',
+                        textAlign: TextAlign.center,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
                     FilledButton(
                       onPressed: isLoading ? null : _submit,
                       child: isLoading

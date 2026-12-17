@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
@@ -26,6 +28,8 @@ class AuthProvider extends ChangeNotifier {
   String? _pendingEmail;
   bool _isLoading = false;
   bool _isRestoring = false;
+  bool _isWakingUp = false;
+  Timer? _slowRequestTimer;
 
   User? get user => _user;
   bool get isLoggedIn => _user != null;
@@ -33,12 +37,42 @@ class AuthProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isRestoring => _isRestoring;
 
+  /// True when a login/restore request has been waiting for 4+ seconds,
+  /// usually because a free-tier server is cold-starting.
+  bool get isWakingUp => _isWakingUp;
+
+  void _startSlowRequestHint() {
+    _slowRequestTimer?.cancel();
+    _isWakingUp = false;
+    _slowRequestTimer = Timer(const Duration(seconds: 4), () {
+      if (!_isLoading && !_isRestoring) return;
+      _isWakingUp = true;
+      notifyListeners();
+    });
+  }
+
+  void _stopSlowRequestHint() {
+    _slowRequestTimer?.cancel();
+    _slowRequestTimer = null;
+    if (_isWakingUp) {
+      _isWakingUp = false;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _slowRequestTimer?.cancel();
+    super.dispose();
+  }
+
   /// Email waiting for OTP verification after registration.
   String? get pendingEmail => _pendingEmail;
 
   /// Restores the signed-in user from the saved token on app startup.
   Future<void> restoreSession() async {
     _isRestoring = true;
+    _startSlowRequestHint();
     notifyListeners();
     try {
       final token = await _api.readToken();
@@ -55,6 +89,7 @@ class AuthProvider extends ChangeNotifier {
       await _api.clearToken();
       _user = null;
     } finally {
+      _stopSlowRequestHint();
       _isRestoring = false;
       notifyListeners();
     }
@@ -66,6 +101,7 @@ class AuthProvider extends ChangeNotifier {
   /// `requiresVerification: true`.
   Future<User> login(String email, String password) async {
     _isLoading = true;
+    _startSlowRequestHint();
     notifyListeners();
     try {
       final response = await _api.dio.post(
@@ -87,6 +123,7 @@ class AuthProvider extends ChangeNotifier {
       }
       throw Exception(_api.errorMessage(error));
     } finally {
+      _stopSlowRequestHint();
       _isLoading = false;
       notifyListeners();
     }
@@ -98,6 +135,7 @@ class AuthProvider extends ChangeNotifier {
   /// is issued yet. Returns `false` if the account was signed in immediately.
   Future<bool> register(String name, String email, String password) async {
     _isLoading = true;
+    _startSlowRequestHint();
     notifyListeners();
     final trimmedEmail = email.trim();
     try {
@@ -122,6 +160,7 @@ class AuthProvider extends ChangeNotifier {
     } on DioException catch (error) {
       throw Exception(_api.errorMessage(error));
     } finally {
+      _stopSlowRequestHint();
       _isLoading = false;
       notifyListeners();
     }
@@ -154,6 +193,38 @@ class AuthProvider extends ChangeNotifier {
       await _api.dio.post(
         '/api/auth/resend-otp',
         data: {'email': email.trim()},
+      );
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    }
+  }
+
+  /// POST `/api/auth/forgot-password`
+  Future<void> forgotPassword({required String email}) async {
+    try {
+      await _api.dio.post(
+        '/api/auth/forgot-password',
+        data: {'email': email.trim()},
+      );
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    }
+  }
+
+  /// POST `/api/auth/reset-password`
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    try {
+      await _api.dio.post(
+        '/api/auth/reset-password',
+        data: {
+          'email': email.trim(),
+          'code': code.trim(),
+          'newPassword': newPassword,
+        },
       );
     } on DioException catch (error) {
       throw Exception(_api.errorMessage(error));

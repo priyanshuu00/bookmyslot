@@ -13,9 +13,10 @@ class ApiClient {
   }) : dio = dio ?? Dio() {
     this.dio.options
       ..baseUrl = baseUrl ?? defaultBaseUrl
-      ..connectTimeout = const Duration(seconds: 10)
-      ..receiveTimeout = const Duration(seconds: 10)
-      ..sendTimeout = const Duration(seconds: 10);
+      // Render free-tier services can take a while to wake up.
+      ..connectTimeout = const Duration(seconds: 45)
+      ..receiveTimeout = const Duration(seconds: 45)
+      ..sendTimeout = const Duration(seconds: 45);
     this.dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {

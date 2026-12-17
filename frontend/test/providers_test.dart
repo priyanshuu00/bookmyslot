@@ -127,6 +127,45 @@ void main() {
     });
 
     test(
+      'forgotPassword sends a reset code and resetPassword changes it',
+      () async {
+        await auth.forgotPassword(email: 'nobody@example.com');
+        expect(
+          backend.requests.any((r) => r.contains('/api/auth/forgot-password')),
+          isTrue,
+        );
+
+        await auth.forgotPassword(email: 'aarav@example.com');
+        await expectLater(
+          auth.resetPassword(
+            email: 'aarav@example.com',
+            code: '000000',
+            newPassword: 'newpass1',
+          ),
+          throwsA(
+            isA<Exception>().having(
+              (e) => e.toString(),
+              'message',
+              contains('Invalid reset code'),
+            ),
+          ),
+        );
+
+        await auth.resetPassword(
+          email: 'aarav@example.com',
+          code: FakeBackend.validOtp,
+          newPassword: 'newpass1',
+        );
+        await expectLater(
+          auth.login('aarav@example.com', 'password123'),
+          throwsA(isA<Exception>()),
+        );
+        final user = await auth.login('aarav@example.com', 'newpass1');
+        expect(user.email, 'aarav@example.com');
+      },
+    );
+
+    test(
       'slots fetch sends status=ALL by default and filters when asked',
       () async {
         await auth.login('aarav@example.com', 'password123');

@@ -118,6 +118,7 @@ class FakeBackend implements HttpClientAdapter {
   final List<Map<String, dynamic>> bookings = [];
   final Map<String, int> tokens = {};
   final Map<String, String> otpCodes = {};
+  final Map<String, String> resetCodes = {};
   final List<String> requests = [];
 
   static const String validOtp = '123456';
@@ -312,6 +313,53 @@ class FakeBackend implements HttpClientAdapter {
       }
       otpCodes[email] = validOtp;
       return _json(200, {'message': 'Verification code resent'});
+    }
+
+    if (path == '/api/auth/forgot-password' && method == 'POST') {
+      final email = (body['email'] as String? ?? '').trim().toLowerCase();
+      if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+        return _validationError([
+          {'path': 'email', 'message': 'Invalid email address'},
+        ]);
+      }
+      const genericMessage =
+          'If an account exists with that email, a reset code has been sent.';
+      final user = users.where((u) => u['email'] == email).firstOrNull;
+      if (user != null) resetCodes[email] = validOtp;
+      return _json(200, {'message': genericMessage});
+    }
+
+    if (path == '/api/auth/reset-password' && method == 'POST') {
+      final email = (body['email'] as String? ?? '').trim().toLowerCase();
+      final code = (body['code'] as String? ?? '').trim();
+      final newPassword = body['newPassword'] as String? ?? '';
+      final errors = <Map<String, String>>[];
+      if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+        errors.add({'path': 'email', 'message': 'Invalid email address'});
+      }
+      if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+        errors.add({'path': 'code', 'message': 'Code must be 6 digits'});
+      }
+      if (newPassword.length < 6) {
+        errors.add({
+          'path': 'newPassword',
+          'message': 'Too small: expected string to have >=6 characters',
+        });
+      }
+      if (errors.isNotEmpty) return _validationError(errors);
+      final expected = resetCodes[email];
+      if (expected == null) {
+        return _error(400, 'Reset code is invalid or has expired');
+      }
+      if (expected != code) return _error(400, 'Invalid reset code');
+      final user = users.where((u) => u['email'] == email).firstOrNull;
+      if (user == null) return _error(400, 'No account found for this email');
+      resetCodes.remove(email);
+      user['password'] = newPassword;
+      user['isEmailVerified'] = true;
+      return _json(200, {
+        'message': 'Password reset successful. Please sign in.',
+      });
     }
 
     // Every route below requires a valid token.

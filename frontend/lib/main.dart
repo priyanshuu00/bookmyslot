@@ -95,8 +95,14 @@ class _AuthGateState extends State<AuthGate> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     if (auth.isRestoring) {
-      return const Scaffold(
-        body: SafeArea(child: LoadingView(message: 'Loading BookMySlot…')),
+      return Scaffold(
+        body: SafeArea(
+          child: LoadingView(
+            message: auth.isWakingUp
+                ? 'Waking up server, please wait...'
+                : 'Loading BookMySlot…',
+          ),
+        ),
       );
     }
     final user = auth.user;
