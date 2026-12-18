@@ -92,3 +92,24 @@ class Slot {
   static String _firstFive(String value) =>
       value.length > 5 ? value.substring(0, 5) : value;
 }
+
+/// An available slot ranked by the backend with a human-readable reason.
+class RecommendedSlot {
+  const RecommendedSlot({
+    required this.slot,
+    required this.score,
+    required this.reason,
+  });
+
+  final Slot slot;
+  final int score;
+  final String reason;
+
+  factory RecommendedSlot.fromJson(Map<String, dynamic> json) {
+    return RecommendedSlot(
+      slot: Slot.fromJson(json),
+      score: (json['score'] as num?)?.round() ?? 0,
+      reason: json['reason'] as String? ?? '',
+    );
+  }
+}

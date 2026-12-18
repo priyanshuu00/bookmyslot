@@ -108,7 +108,7 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
                     '${_bookings.length} '
                     '${_bookings.length == 1 ? 'booking' : 'bookings'}',
                     style: textTheme.bodyMedium?.copyWith(
-                      color: AppColors.onSurfaceVariant,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.sm),
@@ -164,7 +164,9 @@ class _AdminBookingCard extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: textTheme.bodyMedium?.copyWith(
-                            color: AppColors.onSurfaceVariant,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -182,7 +184,7 @@ class _AdminBookingCard extends StatelessWidget {
               Text(
                 'Slot details unavailable',
                 style: textTheme.bodyMedium?.copyWith(
-                  color: AppColors.onSurfaceVariant,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               )
             else ...[
@@ -194,7 +196,7 @@ class _AdminBookingCard extends StatelessWidget {
               Text(
                 formatSlotDate(slot.date),
                 style: textTheme.bodyMedium?.copyWith(
-                  color: AppColors.onSurfaceVariant,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ],

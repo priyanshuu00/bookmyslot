@@ -60,6 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final auth = context.watch<AuthProvider>();
     final isLoading = auth.isLoading;
     final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       body: SafeArea(
@@ -82,13 +83,13 @@ class _LoginScreenState extends State<LoginScreen> {
                         width: 56,
                         height: 56,
                         decoration: BoxDecoration(
-                          color: AppColors.primaryContainer,
+                          color: scheme.primaryContainer,
                           borderRadius: BorderRadius.circular(AppRadius.lg),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.calendar_month_outlined,
                           size: 28,
-                          color: AppColors.primary,
+                          color: scheme.onPrimaryContainer,
                         ),
                       ),
                     ),
@@ -100,7 +101,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text(
                       'Sign in to find and book your next appointment slot.',
                       style: textTheme.bodyMedium?.copyWith(
-                        color: AppColors.onSurfaceVariant,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
@@ -111,7 +112,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text(
                       'Email',
                       style: textTheme.titleMedium?.copyWith(
-                        color: AppColors.onSurfaceVariant,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
@@ -132,7 +133,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text(
                       'Password',
                       style: textTheme.titleMedium?.copyWith(
-                        color: AppColors.onSurfaceVariant,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
@@ -198,7 +199,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         'Waking up server, please wait...',
                         textAlign: TextAlign.center,
                         style: textTheme.bodySmall?.copyWith(
-                          color: AppColors.onSurfaceVariant,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(height: AppSpacing.sm),
@@ -206,7 +207,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     FilledButton(
                       onPressed: isLoading ? null : _submit,
                       child: isLoading
-                          ? const Row(
+                          ? Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 SizedBox(
@@ -214,7 +215,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   height: 20,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: AppColors.onSurfaceVariant,
+                                    color: scheme.onPrimary,
                                   ),
                                 ),
                                 SizedBox(width: AppSpacing.sm),

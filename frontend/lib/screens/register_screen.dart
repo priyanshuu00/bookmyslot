@@ -62,6 +62,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     final isLoading = context.watch<AuthProvider>().isLoading;
     final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Create account')),
@@ -79,10 +80,29 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          color: scheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(AppRadius.lg),
+                        ),
+                        child: Icon(
+                          Icons.person_add_alt_1_outlined,
+                          size: 28,
+                          color: scheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Text('Create account', style: textTheme.headlineMedium),
+                    const SizedBox(height: AppSpacing.sm),
                     Text(
                       'Register with your name, email and a password of at least 6 characters.',
                       style: textTheme.bodyMedium?.copyWith(
-                        color: AppColors.onSurfaceVariant,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
@@ -93,7 +113,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     Text(
                       'Name',
                       style: textTheme.titleMedium?.copyWith(
-                        color: AppColors.onSurfaceVariant,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
@@ -118,7 +138,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     Text(
                       'Email',
                       style: textTheme.titleMedium?.copyWith(
-                        color: AppColors.onSurfaceVariant,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
@@ -139,7 +159,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     Text(
                       'Password',
                       style: textTheme.titleMedium?.copyWith(
-                        color: AppColors.onSurfaceVariant,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
@@ -178,7 +198,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     FilledButton(
                       onPressed: isLoading ? null : _submit,
                       child: isLoading
-                          ? const Row(
+                          ? Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 SizedBox(
@@ -186,7 +206,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   height: 20,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: AppColors.onSurfaceVariant,
+                                    color: scheme.onPrimary,
                                   ),
                                 ),
                                 SizedBox(width: AppSpacing.sm),

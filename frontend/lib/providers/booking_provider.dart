@@ -109,6 +109,11 @@ class BookingProvider extends ChangeNotifier {
     } catch (_) {
       // The booking change already succeeded; slots refresh on the next load.
     }
+    try {
+      await _slots.fetchRecommendations();
+    } catch (_) {
+      // Recommendations stay stale until the next successful load.
+    }
   }
 
   static List<Booking> _parseBookings(Object? data) {

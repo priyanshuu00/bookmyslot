@@ -59,6 +59,7 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
     final slot =
         context.watch<SlotProvider>().findById(widget.slot.id) ?? widget.slot;
     final isAvailable = slot.status == SlotStatus.available;
@@ -92,10 +93,10 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                           children: [
                             Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.calendar_today_outlined,
                                   size: 20,
-                                  color: AppColors.onSurfaceVariant,
+                                  color: scheme.onSurfaceVariant,
                                 ),
                                 const SizedBox(width: AppSpacing.sm),
                                 Expanded(
@@ -126,16 +127,16 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                     Container(
                       padding: const EdgeInsets.all(AppSpacing.md),
                       decoration: BoxDecoration(
-                        color: AppColors.surfaceContainer,
+                        color: scheme.surfaceContainer,
                         borderRadius: BorderRadius.circular(AppRadius.md),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.info_outline,
                             size: 20,
-                            color: AppColors.onSurfaceVariant,
+                            color: scheme.onSurfaceVariant,
                           ),
                           const SizedBox(width: AppSpacing.md),
                           Expanded(
@@ -157,7 +158,7 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                           ? null
                           : _confirm,
                       child: _submitting
-                          ? const Row(
+                          ? Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 SizedBox(
@@ -165,7 +166,7 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                                   height: 20,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: AppColors.onSurfaceVariant,
+                                    color: scheme.onPrimary,
                                   ),
                                 ),
                                 SizedBox(width: AppSpacing.sm),

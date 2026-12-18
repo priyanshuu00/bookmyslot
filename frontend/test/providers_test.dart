@@ -1,4 +1,6 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:frontend/models/booking_model.dart';
 import 'package:frontend/models/slot_model.dart';
@@ -6,6 +8,7 @@ import 'package:frontend/models/user_model.dart';
 import 'package:frontend/providers/auth_provider.dart';
 import 'package:frontend/providers/booking_provider.dart';
 import 'package:frontend/providers/slot_provider.dart';
+import 'package:frontend/providers/theme_provider.dart';
 
 import 'fake_backend.dart';
 
@@ -22,6 +25,26 @@ void main() {
       auth = AuthProvider(api);
       slots = SlotProvider(api);
       bookings = BookingProvider(api, slots);
+    });
+
+    test('ThemeProvider persists light, dark, and system modes', () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final theme = ThemeProvider();
+      await theme.load();
+      expect(theme.mode, ThemeMode.system);
+
+      await theme.setMode(ThemeMode.dark);
+      expect(theme.mode, ThemeMode.dark);
+
+      final restored = ThemeProvider();
+      await restored.load();
+      expect(restored.mode, ThemeMode.dark);
+
+      await restored.setMode(ThemeMode.light);
+      expect(restored.mode, ThemeMode.light);
+
+      await restored.setMode(ThemeMode.system);
+      expect(restored.mode, ThemeMode.system);
     });
 
     test('login stores token for USER/ADMIN and logout clears it', () async {
@@ -189,6 +212,39 @@ void main() {
           backend.requests.any((r) => r.contains('status=AVAILABLE')),
           isTrue,
         );
+      },
+    );
+
+    test(
+      'fetchRecommendations ranks available slots and refreshes on booking',
+      () async {
+        await auth.login('aarav@example.com', 'password123');
+
+        final recs = await slots.fetchRecommendations();
+        expect(recs.length, 2);
+        expect(slots.recommendations.length, 2);
+        expect(slots.isLoadingRecommendations, isFalse);
+        expect(slots.preferredTimeBucket, 'MORNING');
+        expect(
+          recs.every((r) => r.slot.status == SlotStatus.available),
+          isTrue,
+        );
+        expect(recs.first.slot.id, 1);
+        expect(recs.first.reason, 'Matches your usual morning preference');
+        expect(
+          backend.requests.any(
+            (r) =>
+                r.contains('/api/recommendations/slots') &&
+                r.contains('limit=5'),
+          ),
+          isTrue,
+        );
+
+        final booking = await bookings.createBooking(slotId: 1);
+        expect(slots.recommendations.any((r) => r.slot.id == 1), isFalse);
+
+        await bookings.cancelBooking(booking.id);
+        expect(slots.recommendations.any((r) => r.slot.id == 1), isTrue);
       },
     );
 

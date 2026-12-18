@@ -10,10 +10,17 @@ class SlotProvider extends ChangeNotifier {
 
   final ApiClient _api;
   final List<Slot> _slots = [];
+  final List<RecommendedSlot> _recommendations = [];
   bool _isLoading = false;
+  bool _isLoadingRecommendations = false;
+  String? _preferredTimeBucket;
 
   List<Slot> get slots => List.unmodifiable(_slots);
   bool get isLoading => _isLoading;
+  List<RecommendedSlot> get recommendations =>
+      List.unmodifiable(_recommendations);
+  bool get isLoadingRecommendations => _isLoadingRecommendations;
+  String? get preferredTimeBucket => _preferredTimeBucket;
 
   Slot? findById(int id) {
     for (final slot in _slots) {
@@ -46,6 +53,36 @@ class SlotProvider extends ChangeNotifier {
       throw Exception(_api.errorMessage(error));
     } finally {
       _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// GET `/api/recommendations/slots?limit=...`
+  Future<List<RecommendedSlot>> fetchRecommendations({int limit = 5}) async {
+    _isLoadingRecommendations = true;
+    notifyListeners();
+    try {
+      final response = await _api.dio.get(
+        '/api/recommendations/slots',
+        queryParameters: {'limit': limit},
+      );
+      final data = Map<String, dynamic>.from(response.data as Map);
+      final recommendations = (data['recommendations'] as List? ?? const [])
+          .map((item) {
+            return RecommendedSlot.fromJson(
+              Map<String, dynamic>.from(item as Map),
+            );
+          })
+          .toList();
+      _preferredTimeBucket = data['preferredTimeBucket'] as String?;
+      _recommendations
+        ..clear()
+        ..addAll(recommendations);
+      return recommendations;
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    } finally {
+      _isLoadingRecommendations = false;
       notifyListeners();
     }
   }

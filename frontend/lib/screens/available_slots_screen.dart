@@ -5,6 +5,7 @@ import '../models/slot_model.dart';
 import '../providers/slot_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
+import '../widgets/recommended_slot_card.dart';
 import '../widgets/slot_card.dart';
 import '../widgets/state_views.dart';
 import 'booking_confirmation_screen.dart';
@@ -26,7 +27,19 @@ class _AvailableSlotsScreenState extends State<AvailableSlotsScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadSlots());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadSlots();
+      _loadRecommendations();
+    });
+  }
+
+  Future<void> _loadRecommendations() async {
+    if (!mounted) return;
+    try {
+      await context.read<SlotProvider>().fetchRecommendations();
+    } catch (_) {
+      // Recommendations are supplementary; keep the slot list usable.
+    }
   }
 
   Future<void> _loadSlots({bool showSpinner = true}) async {
@@ -70,7 +83,7 @@ class _AvailableSlotsScreenState extends State<AvailableSlotsScreen> {
       ),
     );
     if (!mounted) return;
-    await _loadSlots();
+    await Future.wait([_loadSlots(), _loadRecommendations()]);
   }
 
   @override
@@ -82,6 +95,9 @@ class _AvailableSlotsScreenState extends State<AvailableSlotsScreen> {
   }
 
   Widget _buildBody(TextTheme textTheme) {
+    final slotProvider = context.watch<SlotProvider>();
+    final recommendations = slotProvider.recommendations;
+    final preferredTimeBucket = slotProvider.preferredTimeBucket;
     if (_loading) return const LoadingView(message: 'Loading available slots…');
     if (_error != null) {
       return ErrorView(message: _error!, onRetry: _loadSlots);
@@ -107,7 +123,8 @@ class _AvailableSlotsScreenState extends State<AvailableSlotsScreen> {
         '${visible.length} available ${visible.length == 1 ? 'slot' : 'slots'}';
 
     return RefreshIndicator(
-      onRefresh: () => _loadSlots(showSpinner: false),
+      onRefresh: () =>
+          Future.wait([_loadSlots(showSpinner: false), _loadRecommendations()]),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
@@ -123,6 +140,39 @@ class _AvailableSlotsScreenState extends State<AvailableSlotsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (recommendations.isNotEmpty) ...[
+                    Text('Recommended for you', style: textTheme.titleLarge),
+                    if (preferredTimeBucket != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        'Based on your ${preferredTimeBucket.toLowerCase()} bookings',
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.md),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      clipBehavior: Clip.none,
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < recommendations.length; i++) ...[
+                            if (i > 0) const SizedBox(width: AppSpacing.sm),
+                            RecommendedSlotCard(
+                              recommendation: recommendations[i],
+                              onReturn: () {
+                                if (!mounted) return;
+                                _loadSlots();
+                                _loadRecommendations();
+                              },
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     clipBehavior: Clip.none,
@@ -150,7 +200,7 @@ class _AvailableSlotsScreenState extends State<AvailableSlotsScreen> {
                   Text(
                     countLabel,
                     style: textTheme.bodyMedium?.copyWith(
-                      color: AppColors.onSurfaceVariant,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.sm),

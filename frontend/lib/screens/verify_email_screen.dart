@@ -109,6 +109,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
     final timerActive = _secondsLeft > 0;
 
     return Scaffold(
@@ -133,13 +134,13 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                         width: 56,
                         height: 56,
                         decoration: BoxDecoration(
-                          color: AppColors.primaryContainer,
+                          color: scheme.primaryContainer,
                           borderRadius: BorderRadius.circular(AppRadius.lg),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.mark_email_read_outlined,
                           size: 28,
-                          color: AppColors.primary,
+                          color: scheme.onPrimaryContainer,
                         ),
                       ),
                     ),
@@ -149,7 +150,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                     Text(
                       'Enter the 6-digit code we sent to',
                       style: textTheme.bodyMedium?.copyWith(
-                        color: AppColors.onSurfaceVariant,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
@@ -162,7 +163,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                     Text(
                       'Verification code',
                       style: textTheme.titleMedium?.copyWith(
-                        color: AppColors.onSurfaceVariant,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
@@ -197,7 +198,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                     FilledButton(
                       onPressed: _verifying || _resending ? null : _verify,
                       child: _verifying
-                          ? const Row(
+                          ? Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 SizedBox(
@@ -205,7 +206,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                                   height: 20,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: AppColors.onSurfaceVariant,
+                                    color: scheme.onPrimary,
                                   ),
                                 ),
                                 SizedBox(width: AppSpacing.sm),

@@ -9,6 +9,7 @@ import '../utils/formatting.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/slot_card.dart';
 import '../widgets/state_views.dart';
+import '../widgets/theme_mode_button.dart';
 import 'admin_bookings_screen.dart';
 
 class AdminHomeScreen extends StatefulWidget {
@@ -120,6 +121,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
     final slots = context.watch<SlotProvider>().slots;
     final busy = context.watch<SlotProvider>().isLoading;
 
@@ -127,6 +129,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       appBar: AppBar(
         title: const Text('BookMySlot'),
         actions: [
+          const ThemeModeButton(),
           TextButton(
             onPressed: () => context.read<AuthProvider>().logout(),
             child: const Text('Sign out'),
@@ -158,7 +161,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                           Text(
                             'Create, edit, or remove slots. Booked slots are locked.',
                             style: textTheme.bodyMedium?.copyWith(
-                              color: AppColors.onSurfaceVariant,
+                              color: scheme.onSurfaceVariant,
                             ),
                           ),
                           const SizedBox(height: AppSpacing.lg),
@@ -190,7 +193,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                               Text(
                                 '${slots.length} total',
                                 style: textTheme.bodyMedium?.copyWith(
-                                  color: AppColors.onSurfaceVariant,
+                                  color: scheme.onSurfaceVariant,
                                 ),
                               ),
                             ],
@@ -273,8 +276,9 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
           const SizedBox(height: AppSpacing.sm),
           Text(
             lockedReason,
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: AppColors.onSurfaceVariant),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ],
@@ -446,9 +450,10 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
     final isEditing = widget.existing != null;
     final labelStyle = textTheme.titleMedium?.copyWith(
-      color: AppColors.onSurfaceVariant,
+      color: scheme.onSurfaceVariant,
     );
 
     return PopScope(
@@ -482,7 +487,7 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
                           ? 'Update the date or 24-hour times. Booked slots cannot be edited.'
                           : 'Pick a date and 24-hour start and end times.',
                       style: textTheme.bodyMedium?.copyWith(
-                        color: AppColors.onSurfaceVariant,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
@@ -541,7 +546,7 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
                     FilledButton(
                       onPressed: _saving ? null : _submit,
                       child: _saving
-                          ? const Row(
+                          ? Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 SizedBox(
@@ -549,7 +554,7 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
                                   height: 20,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: AppColors.onSurfaceVariant,
+                                    color: scheme.onPrimary,
                                   ),
                                 ),
                                 SizedBox(width: AppSpacing.sm),

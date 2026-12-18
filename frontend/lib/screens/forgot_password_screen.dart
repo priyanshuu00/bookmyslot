@@ -138,6 +138,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Reset password')),
@@ -151,8 +152,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
               child: _codeSent
-                  ? _buildResetStep(textTheme)
-                  : _buildEmailStep(textTheme),
+                  ? _buildResetStep(textTheme, scheme)
+                  : _buildEmailStep(textTheme, scheme),
             ),
           ),
         ),
@@ -160,7 +161,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     );
   }
 
-  Widget _buildEmailStep(TextTheme textTheme) {
+  Widget _buildEmailStep(TextTheme textTheme, ColorScheme scheme) {
     return Form(
       key: _emailFormKey,
       child: Column(
@@ -172,13 +173,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: AppColors.primaryContainer,
+                color: scheme.primaryContainer,
                 borderRadius: BorderRadius.circular(AppRadius.lg),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.lock_reset_outlined,
                 size: 28,
-                color: AppColors.primary,
+                color: scheme.onPrimaryContainer,
               ),
             ),
           ),
@@ -188,7 +189,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           Text(
             'Enter your account email and we will send you a 6-digit reset code.',
             style: textTheme.bodyMedium?.copyWith(
-              color: AppColors.onSurfaceVariant,
+              color: scheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -199,7 +200,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           Text(
             'Email',
             style: textTheme.titleMedium?.copyWith(
-              color: AppColors.onSurfaceVariant,
+              color: scheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -228,7 +229,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           FilledButton(
             onPressed: _submitting ? null : _sendCode,
             child: _submitting
-                ? const Row(
+                ? Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       SizedBox(
@@ -236,11 +237,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         height: 20,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: AppColors.onSurfaceVariant,
+                          color: scheme.onPrimary,
                         ),
                       ),
-                      SizedBox(width: AppSpacing.sm),
-                      Text('Sending code…'),
+                      const SizedBox(width: AppSpacing.sm),
+                      const Text('Sending code…'),
                     ],
                   )
                 : const Text('Send reset code'),
@@ -250,7 +251,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     );
   }
 
-  Widget _buildResetStep(TextTheme textTheme) {
+  Widget _buildResetStep(TextTheme textTheme, ColorScheme scheme) {
     final timerActive = _secondsLeft > 0;
 
     return Form(
@@ -263,7 +264,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           Text(
             'Enter the 6-digit code we sent to',
             style: textTheme.bodyMedium?.copyWith(
-              color: AppColors.onSurfaceVariant,
+              color: scheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -276,7 +277,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           Text(
             'Reset code',
             style: textTheme.titleMedium?.copyWith(
-              color: AppColors.onSurfaceVariant,
+              color: scheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -306,7 +307,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           Text(
             'New password',
             style: textTheme.titleMedium?.copyWith(
-              color: AppColors.onSurfaceVariant,
+              color: scheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -345,7 +346,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           FilledButton(
             onPressed: _submitting ? null : _resetPassword,
             child: _submitting
-                ? const Row(
+                ? Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       SizedBox(
@@ -353,11 +354,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         height: 20,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: AppColors.onSurfaceVariant,
+                          color: scheme.onPrimary,
                         ),
                       ),
-                      SizedBox(width: AppSpacing.sm),
-                      Text('Resetting…'),
+                      const SizedBox(width: AppSpacing.sm),
+                      const Text('Resetting…'),
                     ],
                   )
                 : const Text('Reset password'),

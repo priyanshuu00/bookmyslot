@@ -5,6 +5,7 @@ import 'models/user_model.dart';
 import 'providers/auth_provider.dart';
 import 'providers/booking_provider.dart';
 import 'providers/slot_provider.dart';
+import 'providers/theme_provider.dart';
 import 'screens/admin_home_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
@@ -35,12 +36,17 @@ class BookMySlotApp extends StatelessWidget {
           create: (context) =>
               BookingProvider(client, context.read<SlotProvider>()),
         ),
+        ChangeNotifierProvider(create: (_) => ThemeProvider()..load()),
       ],
-      child: MaterialApp(
-        title: 'BookMySlot',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light(),
-        home: const AuthGate(),
+      child: Consumer<ThemeProvider>(
+        builder: (context, theme, _) => MaterialApp(
+          title: 'BookMySlot',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: theme.mode,
+          home: const AuthGate(),
+        ),
       ),
     );
   }

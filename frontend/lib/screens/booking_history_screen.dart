@@ -265,7 +265,9 @@ class _BookingCard extends StatelessWidget {
                       ? Text(
                           'Slot details unavailable',
                           style: textTheme.bodyMedium?.copyWith(
-                            color: AppColors.onSurfaceVariant,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
                           ),
                         )
                       : Column(
@@ -279,7 +281,9 @@ class _BookingCard extends StatelessWidget {
                             Text(
                               formatSlotDate(slot.date),
                               style: textTheme.bodyMedium?.copyWith(
-                                color: AppColors.onSurfaceVariant,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                             ),
                           ],

@@ -10,6 +10,8 @@ class ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
     return Semantics(
       liveRegion: true,
       container: true,
@@ -17,19 +19,19 @@ class ErrorBanner extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: AppColors.errorContainer,
+          color: scheme.errorContainer,
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.error_outline, color: AppColors.error, size: 20),
+            Icon(Icons.error_outline, color: scheme.error, size: 20),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Text(
                 message,
                 style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: AppColors.onErrorContainer),
+                    ?.copyWith(color: scheme.onErrorContainer),
               ),
             ),
           ],

@@ -21,6 +21,7 @@ class SlotCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
 
     return Card(
       child: InkWell(
@@ -46,7 +47,7 @@ class SlotCard extends StatelessWidget {
                         Text(
                           formatSlotDate(slot.date),
                           style: textTheme.bodyMedium?.copyWith(
-                            color: AppColors.onSurfaceVariant,
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -56,10 +57,7 @@ class SlotCard extends StatelessWidget {
                   StatusBadge.slot(slot.status),
                   if (onTap != null) ...[
                     const SizedBox(width: AppSpacing.sm),
-                    const Icon(
-                      Icons.chevron_right,
-                      color: AppColors.onSurfaceVariant,
-                    ),
+                    Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
                   ],
                 ],
               ),

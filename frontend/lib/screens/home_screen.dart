@@ -5,10 +5,13 @@ import '../models/booking_model.dart';
 import '../models/user_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/booking_provider.dart';
+import '../providers/slot_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
 import '../widgets/error_banner.dart';
+import '../widgets/recommended_slot_card.dart';
 import '../widgets/status_badge.dart';
+import '../widgets/theme_mode_button.dart';
 import 'available_slots_screen.dart';
 import 'booking_history_screen.dart';
 
@@ -28,9 +31,18 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _loadNextBooking(showSpinner: false),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadNextBooking(showSpinner: false);
+      _loadRecommendations();
+    });
+  }
+
+  Future<void> _loadRecommendations() async {
+    try {
+      await context.read<SlotProvider>().fetchRecommendations(limit: 3);
+    } catch (_) {
+      // Recommendations are supplementary; keep the home screen usable.
+    }
   }
 
   Future<void> _loadNextBooking({bool showSpinner = true}) async {
@@ -76,20 +88,23 @@ class _HomeScreenState extends State<HomeScreen> {
     await Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => screen));
     if (!mounted) return;
-    await _loadNextBooking();
+    await Future.wait([_loadNextBooking(), _loadRecommendations()]);
   }
 
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().user;
     if (user == null) return const SizedBox.shrink();
+    final slotProvider = context.watch<SlotProvider>();
     final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
     final firstName = _firstName(user);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('BookMySlot'),
         actions: [
+          const ThemeModeButton(),
           TextButton(
             onPressed: () => context.read<AuthProvider>().logout(),
             child: const Text('Sign out'),
@@ -99,7 +114,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: () => _loadNextBooking(showSpinner: false),
+          onRefresh: () => Future.wait([
+            _loadNextBooking(showSpinner: false),
+            _loadRecommendations(),
+          ]),
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(
@@ -125,11 +143,19 @@ class _HomeScreenState extends State<HomeScreen> {
                       Text(
                         'Ready to book your next appointment?',
                         style: textTheme.bodyMedium?.copyWith(
-                          color: AppColors.onSurfaceVariant,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(height: AppSpacing.lg),
-                      _buildNextAppointmentCard(textTheme),
+                      _buildNextAppointmentCard(textTheme, scheme),
+                      if (slotProvider.recommendations.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.lg),
+                        _buildRecommendedSection(
+                          slotProvider,
+                          textTheme,
+                          scheme,
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.lg),
                       _QuickActionCard(
                         icon: Icons.event_available_outlined,
@@ -155,7 +181,48 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildNextAppointmentCard(TextTheme textTheme) {
+  Widget _buildRecommendedSection(
+    SlotProvider slotProvider,
+    TextTheme textTheme,
+    ColorScheme scheme,
+  ) {
+    final recommendations = slotProvider.recommendations;
+    final bucket = slotProvider.preferredTimeBucket;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Recommended for you', style: textTheme.titleLarge),
+        if (bucket != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Based on your ${bucket.toLowerCase()} bookings',
+            style: textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.md),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          child: Row(
+            children: [
+              for (var i = 0; i < recommendations.length; i++) ...[
+                if (i > 0) const SizedBox(width: AppSpacing.sm),
+                RecommendedSlotCard(
+                  recommendation: recommendations[i],
+                  onReturn: _loadRecommendations,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNextAppointmentCard(TextTheme textTheme, ColorScheme scheme) {
     if (_loading) {
       return const Card(
         child: Padding(
@@ -204,7 +271,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Text(
                 'Book an available slot and your next confirmed appointment will show up here.',
                 style: textTheme.bodyMedium?.copyWith(
-                  color: AppColors.onSurfaceVariant,
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -214,8 +281,13 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     return Card(
+      color: scheme.primaryContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        side: BorderSide(color: scheme.primary.withValues(alpha: 0.25)),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -223,7 +295,12 @@ class _HomeScreenState extends State<HomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: Text('Next appointment', style: textTheme.titleMedium),
+                  child: Text(
+                    'Next appointment',
+                    style: textTheme.titleMedium?.copyWith(
+                      color: scheme.onPrimaryContainer,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 StatusBadge.booking(booking.status),
@@ -232,13 +309,15 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: AppSpacing.md),
             Text(
               formatTimeRange(slot.startTime, slot.endTime),
-              style: textTheme.titleLarge,
+              style: textTheme.headlineMedium?.copyWith(
+                color: scheme.onPrimaryContainer,
+              ),
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
               formatSlotDate(slot.date),
               style: textTheme.bodyLarge?.copyWith(
-                color: AppColors.onSurfaceVariant,
+                color: scheme.onPrimaryContainer,
               ),
             ),
           ],
@@ -270,6 +349,7 @@ class _QuickActionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
 
     return Card(
       child: InkWell(
@@ -283,10 +363,10 @@ class _QuickActionCard extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: AppColors.primaryContainer,
+                  color: scheme.primaryContainer,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
-                child: Icon(icon, color: AppColors.onPrimaryContainer),
+                child: Icon(icon, color: scheme.onPrimaryContainer),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -298,17 +378,14 @@ class _QuickActionCard extends StatelessWidget {
                     Text(
                       subtitle,
                       style: textTheme.bodyMedium?.copyWith(
-                        color: AppColors.onSurfaceVariant,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              const Icon(
-                Icons.chevron_right,
-                color: AppColors.onSurfaceVariant,
-              ),
+              Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
             ],
           ),
         ),

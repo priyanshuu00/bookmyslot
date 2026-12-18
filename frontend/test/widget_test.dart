@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:frontend/main.dart';
 import 'package:frontend/services/api_client.dart';
+import 'package:frontend/widgets/recommended_slot_card.dart';
 import 'package:frontend/widgets/slot_card.dart';
 
 import 'fake_backend.dart';
@@ -48,6 +50,11 @@ Future<void> _signInAs(
 }
 
 void main() {
+  setUpAll(() {
+    // Widget tests run offline; use the platform fallback instead of fetching.
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
   testWidgets('Login screen renders without demo controls', (
     WidgetTester tester,
   ) async {
@@ -100,6 +107,9 @@ void main() {
     await tester.tap(find.text('New here? Create an account'));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(
+      find.widgetWithText(FilledButton, 'Create account'),
+    );
     await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
     await tester.pumpAndSettle();
     expect(find.text('Name must be at least 2 characters'), findsOneWidget);
@@ -260,6 +270,92 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Theme menu switches System, Light, and Dark', (
+    WidgetTester tester,
+  ) async {
+    final backend = FakeBackend();
+    await _signInAs(tester, backend);
+
+    MaterialApp app() => tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app().themeMode, ThemeMode.system);
+
+    Future<void> selectMode(String label) async {
+      await tester.tap(find.byTooltip('Theme mode'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.ancestor(
+          of: find.text(label),
+          matching: find.byType(CheckedPopupMenuItem<ThemeMode>),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await selectMode('Dark');
+    expect(app().themeMode, ThemeMode.dark);
+    expect(
+      Theme.of(tester.element(find.text('Hello, Aarav'))).brightness,
+      Brightness.dark,
+    );
+
+    await selectMode('Light');
+    expect(app().themeMode, ThemeMode.light);
+    expect(
+      Theme.of(tester.element(find.text('Hello, Aarav'))).brightness,
+      Brightness.light,
+    );
+
+    await selectMode('System');
+    expect(app().themeMode, ThemeMode.system);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Recommendations show on Home and Available Slots and open confirmation',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final backend = FakeBackend();
+      await _signInAs(tester, backend);
+
+      expect(find.text('Recommended for you'), findsOneWidget);
+      expect(find.text('Based on your morning bookings'), findsOneWidget);
+      expect(
+        find.text('Matches your usual morning preference'),
+        findsOneWidget,
+      );
+
+      final homeCard = find.byType(RecommendedSlotCard).first;
+      await tester.ensureVisible(homeCard);
+      await tester.pumpAndSettle();
+      await tester.tap(homeCard);
+      await tester.pumpAndSettle();
+      expect(find.text('Selected slot'), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, 'Confirm booking'),
+        findsOneWidget,
+      );
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Available Slots'));
+      await tester.tap(find.text('Available Slots'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recommended for you'), findsOneWidget);
+      expect(
+        find.text('Matches your usual morning preference'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byType(RecommendedSlotCard).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Selected slot'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('User books an available slot then cancels it from My Bookings', (
     WidgetTester tester,
   ) async {
@@ -273,7 +369,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Available Slots'), findsOneWidget);
 
-    await tester.tap(find.text('09:00 – 10:00'));
+    final slotCardTime = find.descendant(
+      of: find.byType(SlotCard),
+      matching: find.text('09:00 – 10:00'),
+    );
+    await tester.ensureVisible(slotCardTime);
+    await tester.tap(slotCardTime);
     await tester.pumpAndSettle();
     expect(find.text('Selected slot'), findsOneWidget);
 

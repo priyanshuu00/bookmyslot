@@ -379,6 +379,103 @@ class FakeBackend implements HttpClientAdapter {
 
     final isAdmin = user['role'] == 'ADMIN';
 
+    if (path == '/api/recommendations/slots' && method == 'GET') {
+      final limit = int.tryParse(query['limit'] ?? '5') ?? 5;
+      String bucketOf(String time) {
+        if (time.compareTo('12:00') < 0) return 'MORNING';
+        if (time.compareTo('17:00') < 0) return 'AFTERNOON';
+        return 'EVENING';
+      }
+
+      final counts = {'MORNING': 0, 'AFTERNOON': 0, 'EVENING': 0};
+      for (final booking in bookings) {
+        if (booking['userId'] != user['id'] ||
+            booking['status'] == 'CANCELLED') {
+          continue;
+        }
+        final slot = slots
+            .where((s) => s['id'] == booking['slotId'])
+            .firstOrNull;
+        if (slot == null) continue;
+        final bucket = bucketOf(slot['startTime'] as String);
+        counts[bucket] = counts[bucket]! + 1;
+      }
+      String? preferredTimeBucket;
+      var topCount = 0;
+      for (final bucket in const ['MORNING', 'AFTERNOON', 'EVENING']) {
+        if (counts[bucket]! > topCount) {
+          topCount = counts[bucket]!;
+          preferredTimeBucket = bucket;
+        }
+      }
+
+      final now = DateTime.now().toUtc();
+      final today = DateTime.utc(now.year, now.month, now.day);
+      final available =
+          slots.where((slot) {
+            if (slot['status'] != 'AVAILABLE') return false;
+            final date = DateTime.parse('${slot['date']}T00:00:00.000Z');
+            return !date.isBefore(today);
+          }).toList()..sort((a, b) {
+            final byDate = (a['date'] as String).compareTo(b['date'] as String);
+            return byDate != 0
+                ? byDate
+                : (a['startTime'] as String).compareTo(
+                    b['startTime'] as String,
+                  );
+          });
+
+      final availableByDate = <String, int>{};
+      for (final slot in available) {
+        final date = slot['date'] as String;
+        availableByDate[date] = (availableByDate[date] ?? 0) + 1;
+      }
+      final recommendations = <Map<String, dynamic>>[];
+      for (var index = 0; index < available.length; index++) {
+        final slot = available[index];
+        final slotDate = slot['date'] as String;
+        final daysAway = DateTime.parse('${slotDate}T00:00:00.000Z')
+            .difference(today)
+            .inDays;
+        final recencyScore = 15 / (1 + daysAway) + (index == 0 ? 10 : 0);
+        final bucketBonus =
+            preferredTimeBucket != null &&
+                bucketOf(slot['startTime'] as String) == preferredTimeBucket
+            ? 30
+            : 0;
+        final lessBusyBonus = available.isNotEmpty
+            ? 15 * (availableByDate[slotDate]! / available.length)
+            : 0;
+        final score = recencyScore + bucketBonus + lessBusyBonus;
+        var reason = 'Available soon';
+        if (bucketBonus > 0) {
+          reason =
+              'Matches your usual ${preferredTimeBucket!.toLowerCase()} preference';
+        } else if (index == 0) {
+          reason = 'Earliest available';
+        } else if (lessBusyBonus > recencyScore) {
+          reason = 'Less busy day';
+        }
+        recommendations.add({
+          ..._slotJson(slot),
+          'score': (score * 100).round() / 100,
+          'reason': reason,
+        });
+      }
+      recommendations.sort((a, b) {
+        final byScore = (b['score'] as num).compareTo(a['score'] as num);
+        if (byScore != 0) return byScore;
+        final byDate = (a['date'] as String).compareTo(b['date'] as String);
+        return byDate != 0
+            ? byDate
+            : (a['startTime'] as String).compareTo(b['startTime'] as String);
+      });
+      return _json(200, {
+        'preferredTimeBucket': preferredTimeBucket,
+        'recommendations': recommendations.take(limit).toList(),
+      });
+    }
+
     if (path == '/api/slots' && method == 'GET') {
       final status = query['status'];
       if (status != null && !['AVAILABLE', 'BOOKED', 'ALL'].contains(status)) {

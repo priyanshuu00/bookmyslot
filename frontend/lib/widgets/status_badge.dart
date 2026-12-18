@@ -4,7 +4,15 @@ import '../models/booking_model.dart';
 import '../models/slot_model.dart';
 import '../theme/app_theme.dart';
 
-enum StatusTone { available, booked, cancelled }
+enum StatusTone {
+  available,
+  booked,
+  confirmed,
+  cancelled,
+  checkedIn,
+  completed,
+  noShow,
+}
 
 /// Pill badge that pairs a semantic color with its text label.
 class StatusBadge extends StatelessWidget {
@@ -34,7 +42,7 @@ class StatusBadge extends StatelessWidget {
     return switch (status) {
       BookingStatus.confirmed => const StatusBadge(
         label: 'Confirmed',
-        tone: StatusTone.booked,
+        tone: StatusTone.confirmed,
         icon: Icons.check_circle_outline,
       ),
       BookingStatus.cancelled => const StatusBadge(
@@ -49,41 +57,39 @@ class StatusBadge extends StatelessWidget {
   final StatusTone tone;
   final IconData? icon;
 
-  Color get _background {
+  StatusColors _colors(AppStatusColors status) {
     return switch (tone) {
-      StatusTone.available => AppColors.availableContainer,
-      StatusTone.booked => AppColors.bookedContainer,
-      StatusTone.cancelled => AppColors.cancelledContainer,
-    };
-  }
-
-  Color get _foreground {
-    return switch (tone) {
-      StatusTone.available => AppColors.available,
-      StatusTone.booked => AppColors.booked,
-      StatusTone.cancelled => AppColors.cancelled,
+      StatusTone.available => status.available,
+      StatusTone.booked => status.booked,
+      StatusTone.confirmed => status.confirmed,
+      StatusTone.cancelled => status.cancelled,
+      StatusTone.checkedIn => status.checkedIn,
+      StatusTone.completed => status.completed,
+      StatusTone.noShow => status.noShow,
     };
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = _colors(AppStatusColors.of(context));
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        color: _background,
+        color: colors.background,
         borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 14, color: _foreground),
+            Icon(icon, size: 14, color: colors.foreground),
             const SizedBox(width: 4),
           ],
           Text(
             label,
             style: Theme.of(context).textTheme.labelSmall
-                ?.copyWith(color: _foreground),
+                ?.copyWith(color: colors.foreground),
           ),
         ],
       ),
