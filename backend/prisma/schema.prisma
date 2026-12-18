@@ -36,6 +36,15 @@ enum OtpPurpose {
   RESET_PASSWORD
 }
 
+enum OrganizationCategory {
+  CLINIC
+  SALON
+  CONSULTING
+  FITNESS
+  EDUCATION
+  OTHER
+}
+
 model User {
   id              Int       @id @default(autoincrement())
   name            String
@@ -45,6 +54,22 @@ model User {
   isEmailVerified Boolean   @default(false)
   createdAt       DateTime  @default(now())
   bookings        Booking[]
+  organization    Organization?
+}
+
+model Organization {
+  id          Int                  @id @default(autoincrement())
+  name        String
+  category    OrganizationCategory @default(OTHER)
+  description String?
+  city        String
+  address     String
+  phone       String?
+  ownerId     Int                  @unique
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  owner       User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  slots       AppointmentSlot[]
 }
 
 model OtpCode {
@@ -60,13 +85,17 @@ model OtpCode {
 }
 
 model AppointmentSlot {
-  id        Int        @id @default(autoincrement())
-  date      DateTime   @db.Date
-  startTime String
-  endTime   String
-  status    SlotStatus @default(AVAILABLE)
-  createdAt DateTime   @default(now())
-  bookings  Booking[]
+  id             Int          @id @default(autoincrement())
+  date           DateTime     @db.Date
+  startTime      String
+  endTime        String
+  status         SlotStatus   @default(AVAILABLE)
+  organizationId Int?
+  createdAt      DateTime     @default(now())
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  bookings       Booking[]
+
+  @@index([organizationId, date])
 }
 
 model Booking {

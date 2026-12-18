@@ -33,8 +33,27 @@ const validationError = (res, parsed) =>
   });
 
 exports.listSlots = async (req, res) => {
-  const { date, status } = req.query;
+  const { date, status, organizationId, mine } = req.query;
   const where = {};
+
+  if (mine === 'true') {
+    if (req.user.role !== 'ADMIN') {
+      return res.status(403).json({ message: 'Admin access required' });
+    }
+    const organization = await prisma.organization.findUnique({
+      where: { ownerId: req.user.userId },
+    });
+    if (!organization) {
+      return res.status(403).json({ message: 'Please create your organization profile first' });
+    }
+    where.organizationId = organization.id;
+  } else if (organizationId !== undefined) {
+    const orgId = Number(organizationId);
+    if (!Number.isInteger(orgId) || orgId <= 0) {
+      return res.status(400).json({ message: 'organizationId must be a positive integer' });
+    }
+    where.organizationId = orgId;
+  }
 
   if (status && status !== 'ALL') {
     if (!['AVAILABLE', 'BOOKED'].includes(status)) {
@@ -56,7 +75,10 @@ exports.listSlots = async (req, res) => {
     const slots = await prisma.appointmentSlot.findMany({
       where,
       orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
-      include: { _count: { select: { bookings: true } } },
+      include: {
+        _count: { select: { bookings: true } },
+        organization: { select: { id: true, name: true, category: true, city: true, address: true } },
+      },
     });
     res.status(200).json(slots.map(withHasBookings));
   } catch (err) {
@@ -75,7 +97,12 @@ exports.createSlot = async (req, res) => {
 
   try {
     const slot = await prisma.appointmentSlot.create({
-      data: { date: parseDate(date), startTime, endTime },
+      data: {
+        date: parseDate(date),
+        startTime,
+        endTime,
+        organizationId: req.organization.id,
+      },
       include: { _count: { select: { bookings: true } } },
     });
     res.status(201).json(withHasBookings(slot));
@@ -96,6 +123,9 @@ exports.updateSlot = async (req, res) => {
   try {
     const slot = await prisma.appointmentSlot.findUnique({ where: { id } });
     if (!slot) return res.status(404).json({ message: 'Slot not found' });
+    if (slot.organizationId !== req.organization.id) {
+      return res.status(403).json({ message: 'You do not have access to this slot' });
+    }
     if (slot.status === 'BOOKED') {
       return res.status(409).json({ message: 'Cannot update a booked slot' });
     }
@@ -132,6 +162,9 @@ exports.deleteSlot = async (req, res) => {
       include: { _count: { select: { bookings: true } } },
     });
     if (!slot) return res.status(404).json({ message: 'Slot not found' });
+    if (slot.organizationId !== req.organization.id) {
+      return res.status(403).json({ message: 'You do not have access to this slot' });
+    }
     if (slot._count.bookings > 0) {
       return res.status(409).json({ message: 'Cannot delete a slot with existing bookings' });
     }

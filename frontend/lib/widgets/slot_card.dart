@@ -5,7 +5,7 @@ import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
 import 'status_badge.dart';
 
-/// Flat outlined card showing a slot's time range, date, and status.
+/// Spacious outlined card showing a slot's time range, date, and status.
 class SlotCard extends StatelessWidget {
   const SlotCard({super.key, required this.slot, this.trailing, this.onTap});
 
@@ -39,16 +39,40 @@ class SlotCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          formatTimeRange(slot.startTime, slot.endTime),
-                          style: textTheme.titleMedium,
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.schedule_outlined,
+                              size: 18,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                formatTimeRange(slot.startTime, slot.endTime),
+                                style: textTheme.titleMedium,
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: AppSpacing.sm),
-                        Text(
-                          formatSlotDate(slot.date),
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.calendar_today_outlined,
+                              size: 16,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                formatSlotDate(slot.date),
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

@@ -119,7 +119,10 @@ exports.login = async (req, res) => {
   const { email, password } = parsed.data;
 
   try {
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findUnique({
+      where: { email },
+      include: { organization: { select: { id: true, name: true, category: true, city: true } } },
+    });
     if (!user || !(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
@@ -324,7 +327,10 @@ exports.getMe = async (req, res) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user.userId },
-      select: publicUser,
+      select: {
+        ...publicUser,
+        organization: { select: { id: true, name: true, category: true, city: true } },
+      },
     });
     if (!user) {
       return res.status(404).json({ message: 'User not found' });

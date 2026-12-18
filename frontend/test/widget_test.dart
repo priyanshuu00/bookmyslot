@@ -281,7 +281,7 @@ void main() {
     await _signInAs(tester, backend);
 
     MaterialApp app() => tester.widget<MaterialApp>(find.byType(MaterialApp));
-    expect(app().themeMode, ThemeMode.system);
+    expect(app().themeMode, ThemeMode.light);
 
     Future<void> selectMode(String label) async {
       await tester.tap(find.byTooltip('Theme mode'));
@@ -464,6 +464,8 @@ void main() {
     await _signInAs(tester, backend, admin: true);
     expect(find.text('Scan QR'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Scan QR'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Scan QR'));
     await tester.pumpAndSettle();
     expect(find.text('Enter code manually'), findsOneWidget);
@@ -506,6 +508,8 @@ void main() {
         .toIso8601String();
     await _signInAs(tester, backend, admin: true);
 
+    await tester.ensureVisible(find.text('Scan QR'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Scan QR'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Enter code manually'));
@@ -585,6 +589,7 @@ void main() {
     await tester.ensureVisible(
       _outlinedButtonWithText('Delete', within: freeCard),
     );
+    await tester.pumpAndSettle();
     await tester.tap(_outlinedButtonWithText('Delete', within: freeCard));
     await tester.pumpAndSettle();
     expect(find.text('Delete this slot?'), findsOneWidget);
@@ -620,6 +625,7 @@ void main() {
     await _signInAs(tester, backend, admin: true);
 
     await tester.ensureVisible(find.text('View all bookings'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('View all bookings'));
     await tester.pumpAndSettle();
 
@@ -737,6 +743,7 @@ void main() {
 
     await _signInAs(tester, backend, admin: true);
     await tester.ensureVisible(find.text('Analytics'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Analytics'));
     await tester.pumpAndSettle();
 

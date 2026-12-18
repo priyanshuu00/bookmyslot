@@ -13,6 +13,8 @@ const checkInSchema = z.object({
 const newQrToken = () => crypto.randomBytes(32).toString('hex');
 
 const userSelect = { select: { id: true, name: true, email: true } };
+const organizationSelect = { select: { id: true, name: true, category: true, city: true, address: true } };
+const slotInclude = { include: { organization: organizationSelect } };
 
 const httpError = (status, message) => {
   const err = new Error(message);
@@ -111,7 +113,7 @@ exports.myBookings = async (req, res) => {
   try {
     const bookings = await prisma.booking.findMany({
       where,
-      include: { slot: true },
+      include: { slot: slotInclude },
       orderBy: { createdAt: 'desc' },
     });
     res.status(200).json(bookings);
@@ -127,7 +129,7 @@ exports.getBookingQr = async (req, res) => {
   }
 
   try {
-    const include = { slot: true, user: userSelect };
+    const include = { slot: slotInclude, user: userSelect };
     let booking = await prisma.booking.findUnique({ where: { id }, include });
     if (!booking) return res.status(404).json({ message: 'Booking not found' });
     if (booking.userId !== req.user.userId && req.user.role !== 'ADMIN') {
@@ -178,6 +180,9 @@ exports.checkIn = async (req, res) => {
       include,
     });
     if (!booking) return res.status(404).json({ message: 'Invalid QR code' });
+    if (booking.slot.organizationId !== req.organization.id) {
+      return res.status(403).json({ message: 'This QR ticket belongs to a different organization' });
+    }
 
     if (booking.status === 'CHECKED_IN') {
       return res.status(409).json({ message: 'Customer is already checked in' });
@@ -207,7 +212,7 @@ exports.checkIn = async (req, res) => {
 exports.listCheckIns = async (req, res) => {
   try {
     const bookings = await prisma.booking.findMany({
-      where: { status: 'CHECKED_IN' },
+      where: { status: 'CHECKED_IN', slot: { organizationId: req.organization.id } },
       include: { slot: true, user: userSelect },
       orderBy: { checkedInAt: 'desc' },
     });
@@ -220,6 +225,7 @@ exports.listCheckIns = async (req, res) => {
 exports.listBookings = async (req, res) => {
   try {
     const bookings = await prisma.booking.findMany({
+      where: { slot: { organizationId: req.organization.id } },
       include: {
         slot: true,
         user: { select: { id: true, name: true, email: true, role: true } },

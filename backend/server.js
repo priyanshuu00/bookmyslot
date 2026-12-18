@@ -8,6 +8,7 @@ const authRoutes = require('./routes/authRoutes');
 const slotRoutes = require('./routes/slotRoutes');
 const bookingRoutes = require('./routes/bookingRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const organizationRoutes = require('./routes/organizationRoutes');
 const recommendationRoutes = require('./routes/recommendationRoutes');
 
 const app = express();
@@ -45,6 +46,7 @@ app.use('/api', apiLimiter);
 app.use('/api/slots', slotRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/organizations', organizationRoutes);
 app.use('/api/recommendations', recommendationRoutes);
 
 app.use((req, res) => {

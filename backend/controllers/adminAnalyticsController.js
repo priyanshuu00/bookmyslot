@@ -62,8 +62,14 @@ exports.updateBookingStatus = async (req, res) => {
 
   try {
     const include = { slot: true, user: userSelect };
-    const existing = await prisma.booking.findUnique({ where: { id } });
+    const existing = await prisma.booking.findUnique({
+      where: { id },
+      include: { slot: { select: { organizationId: true } } },
+    });
     if (!existing) return res.status(404).json({ message: 'Booking not found' });
+    if (existing.slot.organizationId !== req.organization.id) {
+      return res.status(403).json({ message: 'You do not have access to this booking' });
+    }
     if (FINAL_STATUSES.includes(existing.status)) {
       return res.status(400).json({ message: 'Booking status cannot be changed once finalized' });
     }
@@ -93,10 +99,15 @@ exports.updateBookingStatus = async (req, res) => {
 
 exports.analytics = async (req, res) => {
   try {
+    const orgWhere = { slot: { organizationId: req.organization.id } };
     const [statusGroups, scheduleRows, noShowByUser] = await Promise.all([
-      prisma.booking.groupBy({ by: ['status'], _count: { id: true } }),
-      prisma.booking.findMany({ select: { slot: { select: { date: true, startTime: true } } } }),
-      prisma.booking.groupBy({ by: ['userId'], where: { status: 'NO_SHOW' }, _count: { id: true } }),
+      prisma.booking.groupBy({ by: ['status'], where: orgWhere, _count: { id: true } }),
+      prisma.booking.findMany({ where: orgWhere, select: { slot: { select: { date: true, startTime: true } } } }),
+      prisma.booking.groupBy({
+        by: ['userId'],
+        where: { ...orgWhere, status: 'NO_SHOW' },
+        _count: { id: true },
+      }),
     ]);
 
     const counts = emptyStats();
@@ -146,13 +157,14 @@ exports.analytics = async (req, res) => {
 
 exports.noShows = async (req, res) => {
   try {
+    const orgWhere = { slot: { organizationId: req.organization.id } };
     const [records, statusGroups] = await Promise.all([
       prisma.booking.findMany({
-        where: { status: 'NO_SHOW' },
+        where: { ...orgWhere, status: 'NO_SHOW' },
         include: { slot: true, user: userSelect },
         orderBy: { noShowAt: 'desc' },
       }),
-      prisma.booking.groupBy({ by: ['userId', 'status'], _count: { id: true } }),
+      prisma.booking.groupBy({ by: ['userId', 'status'], where: orgWhere, _count: { id: true } }),
     ]);
 
     const statsByUser = new Map();
@@ -210,7 +222,7 @@ exports.customerHistory = async (req, res) => {
     if (!customer) return res.status(404).json({ message: 'Customer not found' });
 
     const bookings = await prisma.booking.findMany({
-      where: { userId: id },
+      where: { userId: id, slot: { organizationId: req.organization.id } },
       include: { slot: true },
       orderBy: { createdAt: 'desc' },
     });

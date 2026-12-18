@@ -5,6 +5,7 @@ const querySchema = z.object({
   limit: z.coerce.number().int().min(1).max(10).default(5),
   preferredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   preferredTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+  organizationId: z.coerce.number().int().positive().optional(),
 });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -28,7 +29,7 @@ exports.getRecommendedSlots = async (req, res) => {
     });
   }
 
-  const { limit, preferredDate, preferredTime } = parsed.data;
+  const { limit, preferredDate, preferredTime, organizationId } = parsed.data;
 
   try {
     const bookings = await prisma.booking.findMany({
@@ -50,9 +51,15 @@ exports.getRecommendedSlots = async (req, res) => {
     }
 
     const todayDate = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+    const where = { status: 'AVAILABLE', date: { gte: todayDate } };
+    if (organizationId) where.organizationId = organizationId;
+
     const slots = await prisma.appointmentSlot.findMany({
-      where: { status: 'AVAILABLE', date: { gte: todayDate } },
+      where,
       orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+      include: {
+        organization: { select: { id: true, name: true, category: true, city: true, address: true } },
+      },
     });
 
     const availableByDate = {};
@@ -106,6 +113,7 @@ exports.getRecommendedSlots = async (req, res) => {
         startTime: slot.startTime,
         endTime: slot.endTime,
         status: slot.status,
+        organization: slot.organization,
         score: round2(score),
         reason,
       };

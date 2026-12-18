@@ -32,7 +32,7 @@ void main() {
       FlutterSecureStorage.setMockInitialValues({});
       final theme = ThemeProvider();
       await theme.load();
-      expect(theme.mode, ThemeMode.system);
+      expect(theme.mode, ThemeMode.light);
 
       await theme.setMode(ThemeMode.dark);
       expect(theme.mode, ThemeMode.dark);

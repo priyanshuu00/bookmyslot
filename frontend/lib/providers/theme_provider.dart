@@ -8,7 +8,7 @@ class ThemeProvider extends ChangeNotifier {
   static const String storageKey = 'theme_mode';
 
   final FlutterSecureStorage storage;
-  ThemeMode _mode = ThemeMode.system;
+  ThemeMode _mode = ThemeMode.light;
 
   ThemeMode get mode => _mode;
 

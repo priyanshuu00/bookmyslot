@@ -1,11 +1,11 @@
 const express = require('express');
 const bookingController = require('../controllers/bookingController');
-const { authenticate, requireAdmin } = require('../middleware/authMiddleware');
+const { authenticate, requireAdmin, requireOrganization } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
 router.get('/my', authenticate, bookingController.myBookings);
-router.get('/', authenticate, requireAdmin, bookingController.listBookings);
+router.get('/', authenticate, requireAdmin, requireOrganization, bookingController.listBookings);
 router.post('/', authenticate, bookingController.createBooking);
 router.patch('/:id/cancel', authenticate, bookingController.cancelBooking);
 router.get('/:id/qr', authenticate, bookingController.getBookingQr);

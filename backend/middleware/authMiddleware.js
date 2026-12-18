@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const prisma = require('../db');
 
 exports.authenticate = (req, res, next) => {
   const header = req.headers.authorization;
@@ -21,4 +22,19 @@ exports.requireAdmin = (req, res, next) => {
     return res.status(403).json({ message: 'Admin access required' });
   }
   next();
+};
+
+exports.requireOrganization = async (req, res, next) => {
+  try {
+    const organization = await prisma.organization.findUnique({
+      where: { ownerId: req.user.userId },
+    });
+    if (!organization) {
+      return res.status(403).json({ message: 'Please create your organization profile first' });
+    }
+    req.organization = organization;
+    next();
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
 };
