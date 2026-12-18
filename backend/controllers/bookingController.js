@@ -1,9 +1,18 @@
+const crypto = require('crypto');
 const { z } = require('zod');
 const prisma = require('../db');
 
 const createBookingSchema = z.object({
   slotId: z.number().int().positive(),
 });
+
+const checkInSchema = z.object({
+  qrToken: z.string().min(1),
+});
+
+const newQrToken = () => crypto.randomBytes(32).toString('hex');
+
+const userSelect = { select: { id: true, name: true, email: true } };
 
 const httpError = (status, message) => {
   const err = new Error(message);
@@ -38,7 +47,7 @@ exports.createBooking = async (req, res) => {
 
       await tx.appointmentSlot.update({ where: { id: slotId }, data: { status: 'BOOKED' } });
       return tx.booking.create({
-        data: { userId: req.user.userId, slotId, status: 'CONFIRMED' },
+        data: { userId: req.user.userId, slotId, status: 'CONFIRMED', qrToken: newQrToken() },
         include: { slot: true },
       });
     });
@@ -104,6 +113,103 @@ exports.myBookings = async (req, res) => {
       where,
       include: { slot: true },
       orderBy: { createdAt: 'desc' },
+    });
+    res.status(200).json(bookings);
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+exports.getBookingQr = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ message: 'Invalid booking id' });
+  }
+
+  try {
+    const include = { slot: true, user: userSelect };
+    let booking = await prisma.booking.findUnique({ where: { id }, include });
+    if (!booking) return res.status(404).json({ message: 'Booking not found' });
+    if (booking.userId !== req.user.userId && req.user.role !== 'ADMIN') {
+      return res.status(403).json({ message: 'You can only view your own bookings' });
+    }
+
+    // shortcut: legacy CONFIRMED bookings get a token lazily, backfill in SQL if this becomes hot
+    if (!booking.qrToken && booking.status === 'CONFIRMED') {
+      booking = await prisma.booking.update({
+        where: { id },
+        data: { qrToken: newQrToken() },
+        include,
+      });
+    }
+
+    res.status(200).json({
+      bookingId: booking.id,
+      qrToken: booking.qrToken,
+      status: booking.status,
+      checkedInAt: booking.checkedInAt,
+      slot: booking.slot,
+      user: booking.user,
+    });
+  } catch (err) {
+    if (err.code === 'P2002') {
+      return res.status(409).json({ message: 'Could not generate QR code, please retry' });
+    }
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+exports.checkIn = async (req, res) => {
+  const parsed = checkInSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      message: 'Validation failed',
+      errors: parsed.error.issues.map((issue) => ({
+        path: issue.path.join('.'),
+        message: issue.message,
+      })),
+    });
+  }
+
+  try {
+    const include = { slot: true, user: userSelect };
+    const booking = await prisma.booking.findUnique({
+      where: { qrToken: parsed.data.qrToken },
+      include,
+    });
+    if (!booking) return res.status(404).json({ message: 'Invalid QR code' });
+
+    if (booking.status === 'CHECKED_IN') {
+      return res.status(409).json({ message: 'Customer is already checked in' });
+    }
+    if (booking.status === 'CANCELLED') {
+      return res.status(400).json({ message: 'Booking has been cancelled' });
+    }
+    if (booking.status === 'NO_SHOW') {
+      return res.status(400).json({ message: 'Booking was marked as no-show' });
+    }
+    if (booking.status === 'COMPLETED') {
+      return res.status(400).json({ message: 'Booking is already completed' });
+    }
+
+    const updated = await prisma.booking.update({
+      where: { id: booking.id },
+      data: { status: 'CHECKED_IN', checkedInAt: new Date() },
+      include,
+    });
+
+    res.status(200).json({ message: 'Check-in successful', booking: updated });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+exports.listCheckIns = async (req, res) => {
+  try {
+    const bookings = await prisma.booking.findMany({
+      where: { status: 'CHECKED_IN' },
+      include: { slot: true, user: userSelect },
+      orderBy: { checkedInAt: 'desc' },
     });
     res.status(200).json(bookings);
   } catch (err) {

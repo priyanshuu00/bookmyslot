@@ -25,7 +25,10 @@ enum SlotStatus {
 
 enum BookingStatus {
   CONFIRMED
+  CHECKED_IN
+  COMPLETED
   CANCELLED
+  NO_SHOW
 }
 
 enum OtpPurpose {
@@ -67,11 +70,15 @@ model AppointmentSlot {
 }
 
 model Booking {
-  id        Int            @id @default(autoincrement())
-  userId    Int
-  slotId    Int
-  status    BookingStatus  @default(CONFIRMED)
-  createdAt DateTime       @default(now())
-  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  slot      AppointmentSlot @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  id          Int           @id @default(autoincrement())
+  userId      Int
+  slotId      Int
+  status      BookingStatus @default(CONFIRMED)
+  qrToken     String?       @unique
+  checkedInAt DateTime?
+  completedAt DateTime?
+  noShowAt    DateTime?
+  createdAt   DateTime      @default(now())
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slot        AppointmentSlot @relation(fields: [slotId], references: [id], onDelete: Restrict)
 }

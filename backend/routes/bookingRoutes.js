@@ -8,5 +8,6 @@ router.get('/my', authenticate, bookingController.myBookings);
 router.get('/', authenticate, requireAdmin, bookingController.listBookings);
 router.post('/', authenticate, bookingController.createBooking);
 router.patch('/:id/cancel', authenticate, bookingController.cancelBooking);
+router.get('/:id/qr', authenticate, bookingController.getBookingQr);
 
 module.exports = router;
