@@ -1,3 +1,5 @@
+import 'organization_model.dart';
+
 enum UserRole {
   user('USER', 'User'),
   admin('ADMIN', 'Admin');
@@ -25,6 +27,7 @@ class User {
     required this.email,
     required this.role,
     required this.createdAt,
+    this.organization,
   });
 
   final int id;
@@ -32,6 +35,7 @@ class User {
   final String email;
   final UserRole role;
   final DateTime createdAt;
+  final OrganizationModel? organization;
 
   factory User.fromJson(Map<String, dynamic> json) {
     return User(
@@ -42,6 +46,11 @@ class User {
       createdAt:
           DateTime.tryParse(json['createdAt'] as String? ?? '') ??
           DateTime.now(),
+      organization: json['organization'] == null
+          ? null
+          : OrganizationModel.fromJson(
+              Map<String, dynamic>.from(json['organization'] as Map),
+            ),
     );
   }
 
@@ -52,6 +61,7 @@ class User {
       'email': email,
       'role': role.apiValue,
       'createdAt': createdAt.toIso8601String(),
+      if (organization != null) 'organization': organization!.toJson(),
     };
   }
 }

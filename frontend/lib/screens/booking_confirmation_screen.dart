@@ -119,6 +119,37 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                               formatTimeRange(slot.startTime, slot.endTime),
                               style: textTheme.titleLarge,
                             ),
+                            if (slot.organization != null &&
+                                slot.organization!.name.isNotEmpty) ...[
+                              const SizedBox(height: AppSpacing.sm),
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.storefront_outlined,
+                                    size: 18,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Expanded(
+                                    child: Text(
+                                      slot.organization!.name,
+                                      style: textTheme.titleMedium,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (slot.organization!.address != null &&
+                                  slot.organization!.address!.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 26),
+                                  child: Text(
+                                    slot.organization!.address!,
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                            ],
                             const SizedBox(height: AppSpacing.md),
                             StatusBadge.slot(slot.status),
                           ],

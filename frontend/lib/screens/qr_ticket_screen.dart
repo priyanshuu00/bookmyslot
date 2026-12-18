@@ -105,6 +105,22 @@ class _QrTicketScreenState extends State<QrTicketScreen> {
                 icon: Icons.schedule_outlined,
                 label: formatTimeRange(slot.startTime, slot.endTime),
               ),
+              if (slot.organization != null &&
+                  slot.organization!.name.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                _DetailRow(
+                  icon: Icons.storefront_outlined,
+                  label: slot.organization!.name,
+                ),
+                if (slot.organization!.address != null &&
+                    slot.organization!.address!.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  _DetailRow(
+                    icon: Icons.place_outlined,
+                    label: slot.organization!.address!,
+                  ),
+                ],
+              ],
             ],
             const SizedBox(height: AppSpacing.lg),
             if (_loading)

@@ -29,11 +29,16 @@ class SlotProvider extends ChangeNotifier {
     return null;
   }
 
-  /// GET `/api/slots?date=...&status=...`
+  /// GET `/api/slots?date=...&status=...&organizationId=...&mine=true`
   ///
   /// A null [status] asks for every slot (`status=ALL`), which is what the
   /// admin screen needs. Pass [SlotStatus.available] for the user list.
-  Future<List<Slot>> fetchSlots({String? date, SlotStatus? status}) async {
+  Future<List<Slot>> fetchSlots({
+    String? date,
+    SlotStatus? status,
+    int? organizationId,
+    bool mine = false,
+  }) async {
     _isLoading = true;
     notifyListeners();
     try {
@@ -42,6 +47,8 @@ class SlotProvider extends ChangeNotifier {
         queryParameters: {
           'status': status?.apiValue ?? 'ALL',
           if (date != null && date.isNotEmpty) 'date': date,
+          'organizationId': ?organizationId,
+          if (mine) 'mine': 'true',
         },
       );
       final slots = _parseSlots(response.data);
@@ -57,14 +64,17 @@ class SlotProvider extends ChangeNotifier {
     }
   }
 
-  /// GET `/api/recommendations/slots?limit=...`
-  Future<List<RecommendedSlot>> fetchRecommendations({int limit = 5}) async {
+  /// GET `/api/recommendations/slots?limit=...&organizationId=...`
+  Future<List<RecommendedSlot>> fetchRecommendations({
+    int limit = 5,
+    int? organizationId,
+  }) async {
     _isLoadingRecommendations = true;
     notifyListeners();
     try {
       final response = await _api.dio.get(
         '/api/recommendations/slots',
-        queryParameters: {'limit': limit},
+        queryParameters: {'limit': limit, 'organizationId': ?organizationId},
       );
       final data = Map<String, dynamic>.from(response.data as Map);
       final recommendations = (data['recommendations'] as List? ?? const [])

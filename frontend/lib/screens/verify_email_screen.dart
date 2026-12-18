@@ -7,11 +7,17 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/error_banner.dart';
+import 'register_business_screen.dart';
 
 class VerifyEmailScreen extends StatefulWidget {
-  const VerifyEmailScreen({super.key, required this.email});
+  const VerifyEmailScreen({
+    super.key,
+    required this.email,
+    this.isOrganizationSignup = false,
+  });
 
   final String email;
+  final bool isOrganizationSignup;
 
   @override
   State<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
@@ -67,6 +73,14 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
         code: _codeController.text.trim(),
       );
       if (!mounted) return;
+      if (widget.isOrganizationSignup) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => const RegisterBusinessScreen(isOnboarding: true),
+          ),
+        );
+        return;
+      }
       // AuthGate beneath already shows HomeScreen; clear this pushed route.
       Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (error) {

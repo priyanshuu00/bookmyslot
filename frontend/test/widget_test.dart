@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:frontend/main.dart';
+import 'package:frontend/models/organization_model.dart';
 import 'package:frontend/services/api_client.dart';
 import 'package:frontend/widgets/error_banner.dart';
 import 'package:frontend/widgets/status_badge.dart';
@@ -51,6 +52,33 @@ Future<void> _signInAs(
     admin ? 'admin@bookmyslot.com' : 'aarav@example.com',
     admin ? 'admin123' : 'password123',
   );
+}
+
+Future<void> _fillBusinessForm(
+  WidgetTester tester, {
+  required String name,
+  required String category,
+  required String city,
+  required String address,
+  String? phone,
+  String? description,
+}) async {
+  final fields = find.byType(TextFormField);
+  await tester.enterText(fields.at(0), name);
+  await tester.enterText(fields.at(1), city);
+  await tester.enterText(fields.at(2), address);
+  if (phone != null) await tester.enterText(fields.at(3), phone);
+  if (description != null) await tester.enterText(fields.at(4), description);
+  final dropdown = find.byType(DropdownButtonFormField<OrganizationCategory>);
+  await tester.ensureVisible(dropdown);
+  await tester.pumpAndSettle();
+  await tester.tap(dropdown);
+  await tester.pumpAndSettle();
+  final option = find.text(category).last;
+  await tester.ensureVisible(option);
+  await tester.pumpAndSettle();
+  await tester.tap(option);
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -148,6 +176,118 @@ void main() {
     expect(await client.readToken(), isNotNull);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Organization sign-up verifies email, sets up business, and lands on Admin Home',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final backend = FakeBackend();
+      final client = testApiClient(backend);
+      await _pumpApp(tester, client);
+
+      await tester.ensureVisible(find.text('New here? Create an account'));
+      await tester.tap(find.text('New here? Create an account'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Customer'), findsOneWidget);
+      expect(find.text('Book appointments'), findsOneWidget);
+      expect(find.text('Organization'), findsOneWidget);
+      expect(find.text('Manage your business slots'), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, 'Create account'),
+        findsOneWidget,
+      );
+
+      final orgRole = find.byKey(const ValueKey('register-role-organization'));
+      await tester.ensureVisible(orgRole);
+      await tester.tap(orgRole);
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(FilledButton, 'Continue as Organization'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('set up your organization profile'),
+        findsOneWidget,
+      );
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'Org Owner');
+      await tester.enterText(fields.at(1), 'owner@example.com');
+      await tester.enterText(fields.at(2), 'secret1');
+      final continueButton = find.widgetWithText(
+        FilledButton,
+        'Continue as Organization',
+      );
+      await tester.ensureVisible(continueButton);
+      await tester.pumpAndSettle();
+      await tester.tap(continueButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Verify your email'), findsOneWidget);
+      expect(find.text('owner@example.com'), findsOneWidget);
+      expect(await client.readToken(), isNull);
+
+      await tester.enterText(find.byType(TextFormField), FakeBackend.validOtp);
+      final verifyButton = find.widgetWithText(
+        FilledButton,
+        'Verify & Continue',
+      );
+      await tester.ensureVisible(verifyButton);
+      await tester.tap(verifyButton);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Set up your organization to start managing slots'),
+        findsOneWidget,
+      );
+      expect(find.text('Create your business profile'), findsNothing);
+      expect(find.text('Slot manager'), findsNothing);
+
+      await _fillBusinessForm(
+        tester,
+        name: 'Brave Paws Vet Clinic',
+        category: 'CLINIC',
+        city: 'Pune',
+        address: '7 Koregaon Road',
+      );
+      final createButton = find.widgetWithText(FilledButton, 'Create business');
+      await tester.ensureVisible(createButton);
+      await tester.pumpAndSettle();
+      await tester.tap(createButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Slot manager'), findsOneWidget);
+      expect(find.text('BookMySlot'), findsOneWidget);
+      expect(find.text('Brave Paws Vet Clinic'), findsOneWidget);
+      expect(find.text('Pune · 7 Koregaon Road'), findsOneWidget);
+      expect(
+        find.text('Set up your organization to start managing slots'),
+        findsNothing,
+      );
+      expect(await client.readToken(), isNotNull);
+      final owner = backend.users.firstWhere(
+        (user) => user['email'] == 'owner@example.com',
+      );
+      expect(owner['role'], 'ADMIN');
+      expect(
+        backend.organizations.any(
+          (org) =>
+              org['ownerId'] == owner['id'] &&
+              org['name'] == 'Brave Paws Vet Clinic',
+        ),
+        isTrue,
+      );
+      final navigator = tester.state<NavigatorState>(
+        find.byType(Navigator).first,
+      );
+      expect(navigator.canPop(), isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('Unverified login routes to Verify Email and verifies', (
     WidgetTester tester,
@@ -791,6 +931,326 @@ void main() {
     expect(find.text('No Show'), findsWidgets);
     expect(
       backend.requests.any((r) => r.contains('/api/admin/customers/3/history')),
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Home discovers organizations by category/search and opens detail',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final backend = FakeBackend();
+      await _signInAs(tester, backend);
+
+      expect(find.text('Search & Discover'), findsOneWidget);
+      final cityCard = find.byKey(const ValueKey('organization-card-1'));
+      expect(
+        find.descendant(of: cityCard, matching: find.text('City Care Clinic')),
+        findsOneWidget,
+      );
+      expect(find.text('Glow Salon & Spa'), findsOneWidget);
+      expect(find.text('Peak Fitness Studio'), findsOneWidget);
+      expect(find.text('2 slots available'), findsOneWidget);
+      for (final label in const [
+        'All',
+        'CLINIC',
+        'SALON',
+        'CONSULTING',
+        'FITNESS',
+        'EDUCATION',
+        'OTHER',
+      ]) {
+        expect(find.widgetWithText(ChoiceChip, label), findsOneWidget);
+      }
+
+      final salonChip = find.widgetWithText(ChoiceChip, 'SALON');
+      await tester.ensureVisible(salonChip);
+      await tester.pumpAndSettle();
+      await tester.tap(salonChip);
+      await tester.pumpAndSettle();
+      expect(find.text('Glow Salon & Spa'), findsOneWidget);
+      expect(find.byKey(const ValueKey('organization-card-1')), findsNothing);
+      expect(find.byKey(const ValueKey('organization-card-2')), findsOneWidget);
+      expect(
+        backend.requests.any(
+          (r) =>
+              r.contains('/api/organizations') && r.contains('category=SALON'),
+        ),
+        isTrue,
+      );
+
+      final allChip = find.widgetWithText(ChoiceChip, 'All');
+      await tester.ensureVisible(allChip);
+      await tester.pumpAndSettle();
+      await tester.tap(allChip);
+      await tester.pumpAndSettle();
+      final search = find.byType(TextField);
+      await tester.ensureVisible(search);
+      await tester.enterText(search, 'City Care');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('organization-card-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('organization-card-2')), findsNothing);
+      expect(find.text('Glow Salon & Spa'), findsNothing);
+      expect(
+        backend.requests.any(
+          (r) => r.contains('/api/organizations') && r.contains('q=City'),
+        ),
+        isTrue,
+      );
+
+      final card = find.byKey(const ValueKey('organization-card-1'));
+      await tester.ensureVisible(card);
+      await tester.pumpAndSettle();
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+
+      expect(find.text('City Care Clinic'), findsWidgets);
+      expect(find.text('12 MG Road'), findsWidgets);
+      expect(find.text('Recommended for you'), findsOneWidget);
+      expect(find.text('Available Slots'), findsOneWidget);
+      expect(find.text('2 available'), findsOneWidget);
+      expect(find.byType(SlotCard), findsNWidgets(2));
+      expect(
+        backend.requests.any((r) => r.contains('/api/organizations/1')),
+        isTrue,
+      );
+      expect(
+        backend.requests.any(
+          (r) => r.contains('/api/slots') && r.contains('organizationId=1'),
+        ),
+        isTrue,
+      );
+      expect(
+        backend.requests.any(
+          (r) =>
+              r.contains('/api/recommendations/slots') &&
+              r.contains('organizationId=1'),
+        ),
+        isTrue,
+      );
+
+      final slotCard = find.byType(SlotCard).first;
+      await tester.ensureVisible(slotCard);
+      await tester.pumpAndSettle();
+      await tester.tap(slotCard);
+      await tester.pumpAndSettle();
+      expect(find.text('Selected slot'), findsOneWidget);
+      expect(find.text('City Care Clinic'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('User lists a business and transitions to Admin Home', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final backend = FakeBackend();
+    await _signInAs(tester, backend);
+
+    await tester.ensureVisible(find.text('List Your Business'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('List Your Business'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create your business profile'), findsOneWidget);
+
+    final createButton = find.widgetWithText(FilledButton, 'Create business');
+    await tester.ensureVisible(createButton);
+    await tester.pumpAndSettle();
+    await tester.tap(createButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Business name is required'), findsOneWidget);
+    expect(find.text('Select a category'), findsWidgets);
+    expect(find.text('City is required'), findsOneWidget);
+    expect(find.text('Address is required'), findsOneWidget);
+
+    await _fillBusinessForm(
+      tester,
+      name: 'Bright Dental Clinic',
+      category: 'CLINIC',
+      city: 'Mumbai',
+      address: '22 Marine Drive',
+      phone: '+91 90000 00000',
+      description: 'Gentle dental care.',
+    );
+    await tester.ensureVisible(createButton);
+    await tester.pumpAndSettle();
+    await tester.tap(createButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Slot manager'), findsOneWidget);
+    expect(find.text('BookMySlot'), findsOneWidget);
+    expect(find.text('Bright Dental Clinic'), findsOneWidget);
+    expect(find.text('CLINIC'), findsOneWidget);
+    expect(find.text('Edit Business Profile'), findsOneWidget);
+    expect(find.text('Manage Your Appointments'), findsOneWidget);
+    expect(find.text('Mumbai · 22 Marine Drive'), findsOneWidget);
+    expect(find.text('List Your Business'), findsNothing);
+    expect(backend.users.firstWhere((u) => u['id'] == 1)['role'], 'ADMIN');
+    final created = backend.organizations.firstWhere(
+      (org) => org['ownerId'] == 1,
+    );
+    expect(created['name'], 'Bright Dental Clinic');
+    expect(created['category'], 'CLINIC');
+    expect(created['city'], 'Mumbai');
+    expect(created['address'], '22 Marine Drive');
+    expect(created['phone'], '+91 90000 00000');
+    expect(created['description'], 'Gentle dental care.');
+    expect(
+      backend.requests.any(
+        (r) => r.startsWith('POST') && r.contains('/api/organizations'),
+      ),
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Admin without organization sees onboarding and creates profile',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final backend = FakeBackend();
+      backend.addAdminWithoutOrganization(
+        name: 'New Owner',
+        email: 'owner@example.com',
+        password: 'secret1',
+      );
+      await _pumpApp(tester, testApiClient(backend));
+      await _login(tester, 'owner@example.com', 'secret1');
+
+      expect(find.text('Slot manager'), findsOneWidget);
+      expect(find.text('Set up your business'), findsOneWidget);
+      expect(find.text('List Your Business'), findsOneWidget);
+      expect(find.byType(ErrorBanner), findsNothing);
+      expect(find.text('Create slot'), findsNothing);
+
+      await tester.ensureVisible(find.text('List Your Business'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('List Your Business'));
+      await tester.pumpAndSettle();
+      expect(find.text('Create your business profile'), findsOneWidget);
+
+      await _fillBusinessForm(
+        tester,
+        name: 'Fresh Fitness Hub',
+        category: 'FITNESS',
+        city: 'Pune',
+        address: '9 Camp Road',
+      );
+      final createButton = find.widgetWithText(FilledButton, 'Create business');
+      await tester.ensureVisible(createButton);
+      await tester.pumpAndSettle();
+      await tester.tap(createButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Fresh Fitness Hub'), findsOneWidget);
+      expect(find.text('FITNESS'), findsOneWidget);
+      expect(find.text('Edit Business Profile'), findsOneWidget);
+      expect(find.text('Pune · 9 Camp Road'), findsOneWidget);
+      final ownerId = backend.users.firstWhere(
+        (u) => u['email'] == 'owner@example.com',
+      )['id'];
+      expect(
+        backend.organizations.any(
+          (org) =>
+              org['ownerId'] == ownerId && org['name'] == 'Fresh Fitness Hub',
+        ),
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Slot Manager shows tenant header, filters, and edits profile', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final backend = FakeBackend();
+    await _signInAs(tester, backend, admin: true);
+
+    expect(find.text('Slot manager'), findsOneWidget);
+    expect(find.text('BookMySlot'), findsOneWidget);
+    expect(find.text('City Care Clinic'), findsOneWidget);
+    expect(find.text('CLINIC'), findsOneWidget);
+    expect(find.text('Edit Business Profile'), findsOneWidget);
+    expect(find.text('Hello, Admin'), findsOneWidget);
+    expect(find.text('Manage Your Appointments'), findsOneWidget);
+    expect(find.text('Mumbai · 12 MG Road'), findsOneWidget);
+    for (final label in const [
+      'Total Slots',
+      'Available',
+      'Booked',
+      'Upcoming Booked',
+    ]) {
+      expect(find.text(label), findsWidgets);
+    }
+    for (final label in const [
+      'Create Slot',
+      'View all bookings',
+      'Scan QR',
+      'Analytics',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+
+    final availableChip = find.widgetWithText(ChoiceChip, 'Available');
+    await tester.ensureVisible(availableChip);
+    await tester.pumpAndSettle();
+    await tester.tap(availableChip);
+    await tester.pumpAndSettle();
+    expect(find.byType(SlotCard), findsNWidgets(2));
+    expect(find.text('11:00 – 12:00'), findsNothing);
+
+    final bookedChip = find.widgetWithText(ChoiceChip, 'Booked');
+    await tester.tap(bookedChip);
+    await tester.pumpAndSettle();
+    expect(find.byType(SlotCard), findsNWidgets(2));
+    expect(find.text('11:00 – 12:00'), findsOneWidget);
+    expect(find.text('16:00 – 17:00'), findsOneWidget);
+    expect(find.text('09:00 – 10:00'), findsNothing);
+
+    final allChip = find.widgetWithText(ChoiceChip, 'All');
+    await tester.tap(allChip);
+    await tester.pumpAndSettle();
+    expect(find.byType(SlotCard), findsNWidgets(4));
+
+    final editButton = find.text('Edit Business Profile');
+    await tester.ensureVisible(editButton);
+    await tester.pumpAndSettle();
+    await tester.tap(editButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Update your business profile'), findsOneWidget);
+    expect(find.text('Edit Business Profile'), findsOneWidget);
+
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'City Care Clinic & Wellness',
+    );
+    final saveButton = find.widgetWithText(FilledButton, 'Save changes');
+    await tester.ensureVisible(saveButton);
+    await tester.pumpAndSettle();
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Business profile updated.'), findsOneWidget);
+    expect(find.text('City Care Clinic & Wellness'), findsOneWidget);
+    expect(backend.organizations.first['name'], 'City Care Clinic & Wellness');
+    expect(
+      backend.requests.any(
+        (r) => r.startsWith('PATCH') && r.contains('/api/organizations/me'),
+      ),
       isTrue,
     );
     expect(tester.takeException(), isNull);

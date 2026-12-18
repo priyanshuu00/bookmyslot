@@ -55,11 +55,69 @@ class FakeBackend implements HttpClientAdapter {
         'isEmailVerified': true,
         'createdAt': ago(400),
       },
+      {
+        'id': 4,
+        'name': 'Maya Kapoor',
+        'email': 'maya@glowsalon.com',
+        'password': 'password123',
+        'role': 'ADMIN',
+        'isEmailVerified': true,
+        'createdAt': ago(450),
+      },
+      {
+        'id': 5,
+        'name': 'Rohan Mehta',
+        'email': 'rohan@peakfitness.com',
+        'password': 'password123',
+        'role': 'ADMIN',
+        'isEmailVerified': true,
+        'createdAt': ago(420),
+      },
+    ]);
+
+    organizations.addAll([
+      {
+        'id': 1,
+        'name': 'City Care Clinic',
+        'category': 'CLINIC',
+        'description': 'Neighborhood clinic for everyday care.',
+        'city': 'Mumbai',
+        'address': '12 MG Road',
+        'phone': '+91 98765 43210',
+        'ownerId': 2,
+        'createdAt': ago(380),
+        'updatedAt': ago(380),
+      },
+      {
+        'id': 2,
+        'name': 'Glow Salon & Spa',
+        'category': 'SALON',
+        'description': 'Hair, skin, and spa appointments.',
+        'city': 'Pune',
+        'address': '45 FC Road',
+        'phone': '+91 91234 56789',
+        'ownerId': 4,
+        'createdAt': ago(360),
+        'updatedAt': ago(360),
+      },
+      {
+        'id': 3,
+        'name': 'Peak Fitness Studio',
+        'category': 'FITNESS',
+        'description': 'Personal training and group classes.',
+        'city': 'Mumbai',
+        'address': '8 Hill Road',
+        'phone': '+91 99887 76655',
+        'ownerId': 5,
+        'createdAt': ago(340),
+        'updatedAt': ago(340),
+      },
     ]);
 
     slots.addAll([
       {
         'id': 1,
+        'organizationId': 1,
         'date': tomorrow,
         'startTime': '09:00',
         'endTime': '10:00',
@@ -67,6 +125,7 @@ class FakeBackend implements HttpClientAdapter {
       },
       {
         'id': 2,
+        'organizationId': 1,
         'date': tomorrow,
         'startTime': '11:00',
         'endTime': '12:00',
@@ -74,6 +133,7 @@ class FakeBackend implements HttpClientAdapter {
       },
       {
         'id': 3,
+        'organizationId': 1,
         'date': tomorrow,
         'startTime': '14:00',
         'endTime': '15:00',
@@ -81,6 +141,7 @@ class FakeBackend implements HttpClientAdapter {
       },
       {
         'id': 4,
+        'organizationId': 1,
         'date': dayAfter,
         'startTime': '16:00',
         'endTime': '17:00',
@@ -117,6 +178,7 @@ class FakeBackend implements HttpClientAdapter {
   }
 
   final List<Map<String, dynamic>> users = [];
+  final List<Map<String, dynamic>> organizations = [];
   final List<Map<String, dynamic>> slots = [];
   final List<Map<String, dynamic>> bookings = [];
   final Map<String, int> tokens = {};
@@ -127,6 +189,14 @@ class FakeBackend implements HttpClientAdapter {
   static const String validOtp = '123456';
   static const int noShowWarningThreshold = 2;
   static const int noShowFlagThreshold = 3;
+  static const List<String> organizationCategories = [
+    'CLINIC',
+    'SALON',
+    'CONSULTING',
+    'FITNESS',
+    'EDUCATION',
+    'OTHER',
+  ];
   static const Map<String, String> _statusStatKeys = {
     'CONFIRMED': 'confirmed',
     'CHECKED_IN': 'checkedIn',
@@ -163,9 +233,28 @@ class FakeBackend implements HttpClientAdapter {
     otpCodes[normalized] = validOtp;
   }
 
-  int _nextUserId = 4;
+  /// Adds an admin account with no organization for onboarding tests.
+  void addAdminWithoutOrganization({
+    required String name,
+    required String email,
+    required String password,
+  }) {
+    final normalized = email.trim().toLowerCase();
+    users.add({
+      'id': _nextUserId++,
+      'name': name,
+      'email': normalized,
+      'password': password,
+      'role': 'ADMIN',
+      'isEmailVerified': true,
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
+
+  int _nextUserId = 6;
   int _nextSlotId = 5;
   int _nextBookingId = 4;
+  int _nextOrganizationId = 4;
   int _tokenCounter = 0;
 
   @override
@@ -207,19 +296,57 @@ class FakeBackend implements HttpClientAdapter {
   ResponseBody _validationError(List<Map<String, String>> errors) =>
       _json(400, {'message': 'Validation failed', 'errors': errors});
 
-  Map<String, dynamic> _publicUser(Map<String, dynamic> user) => {
-    'id': user['id'],
-    'name': user['name'],
-    'email': user['email'],
-    'role': user['role'],
-    'createdAt': user['createdAt'],
+  Map<String, dynamic> _organizationSummary(Map<String, dynamic> org) => {
+    'id': org['id'],
+    'name': org['name'],
+    'category': org['category'],
+    'city': org['city'],
+    'address': org['address'],
   };
 
-  Map<String, dynamic> _slotJson(Map<String, dynamic> slot) => {
-    ...slot,
-    'date': '${slot['date']}T00:00:00.000Z',
-    'hasBookings': bookings.any((b) => b['slotId'] == slot['id']),
+  int _countAvailableSlots(int organizationId) {
+    final now = DateTime.now().toUtc();
+    final today =
+        '${now.year.toString().padLeft(4, '0')}-'
+        '${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+    return slots.where((slot) {
+      return slot['organizationId'] == organizationId &&
+          slot['status'] == 'AVAILABLE' &&
+          (slot['date'] as String).compareTo(today) >= 0;
+    }).length;
+  }
+
+  Map<String, dynamic> _organizationJson(Map<String, dynamic> org) => {
+    ...org,
+    'availableSlotsCount': _countAvailableSlots(org['id'] as int),
   };
+
+  Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
+    final org = organizations
+        .where((organization) => organization['ownerId'] == user['id'])
+        .firstOrNull;
+    return {
+      'id': user['id'],
+      'name': user['name'],
+      'email': user['email'],
+      'role': user['role'],
+      'createdAt': user['createdAt'],
+      if (org != null) 'organization': _organizationSummary(org),
+    };
+  }
+
+  Map<String, dynamic> _slotJson(Map<String, dynamic> slot) {
+    final org = organizations
+        .where((organization) => organization['id'] == slot['organizationId'])
+        .firstOrNull;
+    return {
+      ...slot,
+      'date': '${slot['date']}T00:00:00.000Z',
+      'hasBookings': bookings.any((b) => b['slotId'] == slot['id']),
+      if (org != null) 'organization': _organizationSummary(org),
+    };
+  }
 
   Map<String, dynamic> _bookingJson(
     Map<String, dynamic> booking, {
@@ -400,8 +527,199 @@ class FakeBackend implements HttpClientAdapter {
 
     final isAdmin = user['role'] == 'ADMIN';
 
+    if (path == '/api/organizations' && method == 'GET') {
+      final q = query['q']?.trim().toLowerCase();
+      final category = query['category'];
+      final city = query['city']?.trim().toLowerCase();
+      if (category != null && !organizationCategories.contains(category)) {
+        return _validationError([
+          {
+            'path': 'category',
+            'message':
+                'Invalid option: expected one of ${organizationCategories.map((c) => '"$c"').join('|')}',
+          },
+        ]);
+      }
+      final result =
+          organizations.where((org) {
+            if (category != null && org['category'] != category) return false;
+            if (city != null &&
+                city.isNotEmpty &&
+                (org['city'] as String).toLowerCase() != city) {
+              return false;
+            }
+            if (q != null && q.isNotEmpty) {
+              final haystack = [
+                org['name'],
+                org['description'],
+                org['city'],
+              ].whereType<String>().join(' ').toLowerCase();
+              if (!haystack.contains(q)) return false;
+            }
+            return true;
+          }).toList()..sort(
+            (a, b) => ((b['createdAt'] as String?) ?? '').compareTo(
+              (a['createdAt'] as String?) ?? '',
+            ),
+          );
+      return _json(200, {
+        'organizations': result.map(_organizationJson).toList(),
+      });
+    }
+
+    if (path == '/api/organizations/me' && method == 'GET') {
+      if (!isAdmin) return _error(403, 'Admin access required');
+      final organization = organizations
+          .where((org) => org['ownerId'] == user['id'])
+          .firstOrNull;
+      if (organization == null) {
+        return _error(404, 'Organization not found');
+      }
+      return _json(200, {'organization': organization});
+    }
+
+    if (path == '/api/organizations/me' && method == 'PATCH') {
+      if (!isAdmin) return _error(403, 'Admin access required');
+      final organization = organizations
+          .where((org) => org['ownerId'] == user['id'])
+          .firstOrNull;
+      if (organization == null) {
+        return _error(403, 'Please create your organization profile first');
+      }
+      final errors = <Map<String, String>>[];
+      final name = (body['name'] as String? ?? '').trim();
+      final category = body['category'] as String? ?? '';
+      final description = (body['description'] as String? ?? '').trim();
+      final city = (body['city'] as String? ?? '').trim();
+      final address = (body['address'] as String? ?? '').trim();
+      final phone = (body['phone'] as String? ?? '').trim();
+      if (body.containsKey('name') && name.length < 2) {
+        errors.add({
+          'path': 'name',
+          'message': 'Too small: expected string to have >=2 characters',
+        });
+      }
+      if (body.containsKey('category') &&
+          !organizationCategories.contains(category)) {
+        errors.add({
+          'path': 'category',
+          'message':
+              'Invalid option: expected one of ${organizationCategories.map((c) => '"$c"').join('|')}',
+        });
+      }
+      if (body.containsKey('city') && city.isEmpty) {
+        errors.add({
+          'path': 'city',
+          'message': 'Too small: expected string to have >=1 characters',
+        });
+      }
+      if (body.containsKey('address') && address.isEmpty) {
+        errors.add({
+          'path': 'address',
+          'message': 'Too small: expected string to have >=1 characters',
+        });
+      }
+      if (errors.isNotEmpty) return _validationError(errors);
+      if (body.containsKey('name')) organization['name'] = name;
+      if (body.containsKey('category')) organization['category'] = category;
+      if (body.containsKey('description')) {
+        organization['description'] = description.isEmpty ? null : description;
+      }
+      if (body.containsKey('city')) organization['city'] = city;
+      if (body.containsKey('address')) organization['address'] = address;
+      if (body.containsKey('phone')) {
+        organization['phone'] = phone.isEmpty ? null : phone;
+      }
+      organization['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+      return _json(200, {'organization': organization});
+    }
+
+    if (path == '/api/organizations' && method == 'POST') {
+      final errors = <Map<String, String>>[];
+      final name = (body['name'] as String? ?? '').trim();
+      final category = body['category'] as String? ?? '';
+      final description = (body['description'] as String? ?? '').trim();
+      final city = (body['city'] as String? ?? '').trim();
+      final address = (body['address'] as String? ?? '').trim();
+      final phone = (body['phone'] as String? ?? '').trim();
+      if (name.length < 2) {
+        errors.add({
+          'path': 'name',
+          'message': 'Too small: expected string to have >=2 characters',
+        });
+      }
+      if (!organizationCategories.contains(category)) {
+        errors.add({
+          'path': 'category',
+          'message':
+              'Invalid option: expected one of ${organizationCategories.map((c) => '"$c"').join('|')}',
+        });
+      }
+      if (city.isEmpty) {
+        errors.add({
+          'path': 'city',
+          'message': 'Too small: expected string to have >=1 characters',
+        });
+      }
+      if (address.isEmpty) {
+        errors.add({
+          'path': 'address',
+          'message': 'Too small: expected string to have >=1 characters',
+        });
+      }
+      if (errors.isNotEmpty) return _validationError(errors);
+      if (organizations.any((org) => org['ownerId'] == user['id'])) {
+        return _error(409, 'You already own an organization');
+      }
+      final now = DateTime.now().toUtc().toIso8601String();
+      final organization = {
+        'id': _nextOrganizationId++,
+        'name': name,
+        'category': category,
+        'description': description.isEmpty ? null : description,
+        'city': city,
+        'address': address,
+        'phone': phone.isEmpty ? null : phone,
+        'ownerId': user['id'],
+        'createdAt': now,
+        'updatedAt': now,
+      };
+      organizations.add(organization);
+      user['role'] = 'ADMIN';
+      final token = 'token-${_tokenCounter++}';
+      tokens[token] = user['id'] as int;
+      return _json(201, {
+        'message': 'Organization created successfully',
+        'organization': organization,
+        'user': _publicUser(user),
+        'token': token,
+      });
+    }
+
+    if (path.startsWith('/api/organizations/') && method == 'GET') {
+      final id = int.tryParse(path.split('/').last);
+      if (id == null || id <= 0) {
+        return _error(400, 'Invalid organization id');
+      }
+      final organization = organizations
+          .where((org) => org['id'] == id)
+          .firstOrNull;
+      if (organization == null) {
+        return _error(404, 'Organization not found');
+      }
+      return _json(200, {'organization': _organizationJson(organization)});
+    }
+
     if (path == '/api/recommendations/slots' && method == 'GET') {
       final limit = int.tryParse(query['limit'] ?? '5') ?? 5;
+      final organizationIdRaw = query['organizationId'];
+      int? organizationFilter;
+      if (organizationIdRaw != null) {
+        organizationFilter = int.tryParse(organizationIdRaw);
+        if (organizationFilter == null || organizationFilter <= 0) {
+          return _error(400, 'organizationId must be a positive integer');
+        }
+      }
       String bucketOf(String time) {
         if (time.compareTo('12:00') < 0) return 'MORNING';
         if (time.compareTo('17:00') < 0) return 'AFTERNOON';
@@ -435,6 +753,10 @@ class FakeBackend implements HttpClientAdapter {
       final available =
           slots.where((slot) {
             if (slot['status'] != 'AVAILABLE') return false;
+            if (organizationFilter != null &&
+                slot['organizationId'] != organizationFilter) {
+              return false;
+            }
             final date = DateTime.parse('${slot['date']}T00:00:00.000Z');
             return !date.isBefore(today);
           }).toList()..sort((a, b) {
@@ -506,12 +828,32 @@ class FakeBackend implements HttpClientAdapter {
       if (date != null && !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)) {
         return _error(400, 'date must be YYYY-MM-DD');
       }
+      int? organizationFilter;
+      if (query['mine'] == 'true') {
+        if (!isAdmin) return _error(403, 'Admin access required');
+        final organization = organizations
+            .where((org) => org['ownerId'] == user['id'])
+            .firstOrNull;
+        if (organization == null) {
+          return _error(403, 'Please create your organization profile first');
+        }
+        organizationFilter = organization['id'] as int;
+      } else if (query['organizationId'] != null) {
+        organizationFilter = int.tryParse(query['organizationId']!);
+        if (organizationFilter == null || organizationFilter <= 0) {
+          return _error(400, 'organizationId must be a positive integer');
+        }
+      }
       var result = slots.where((slot) {
         final wantedStatus = status ?? 'AVAILABLE';
         if (wantedStatus != 'ALL' && slot['status'] != wantedStatus) {
           return false;
         }
         if (date != null && slot['date'] != date) return false;
+        if (organizationFilter != null &&
+            slot['organizationId'] != organizationFilter) {
+          return false;
+        }
         return true;
       }).toList();
       result.sort((a, b) {
@@ -525,6 +867,12 @@ class FakeBackend implements HttpClientAdapter {
 
     if (path == '/api/slots' && method == 'POST') {
       if (!isAdmin) return _error(403, 'Admin access required');
+      final organization = organizations
+          .where((org) => org['ownerId'] == user['id'])
+          .firstOrNull;
+      if (organization == null) {
+        return _error(403, 'Please create your organization profile first');
+      }
       final date = body['date'] as String? ?? '';
       final startTime = body['startTime'] as String? ?? '';
       final endTime = body['endTime'] as String? ?? '';
@@ -544,6 +892,7 @@ class FakeBackend implements HttpClientAdapter {
       }
       final slot = {
         'id': _nextSlotId++,
+        'organizationId': organization['id'],
         'date': date,
         'startTime': startTime,
         'endTime': endTime,

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'models/user_model.dart';
 import 'providers/auth_provider.dart';
 import 'providers/booking_provider.dart';
+import 'providers/organization_provider.dart';
 import 'providers/slot_provider.dart';
 import 'providers/theme_provider.dart';
 import 'screens/admin_home_screen.dart';
@@ -35,6 +36,10 @@ class BookMySlotApp extends StatelessWidget {
         ChangeNotifierProvider(
           create: (context) =>
               BookingProvider(client, context.read<SlotProvider>()),
+        ),
+        ChangeNotifierProvider(
+          create: (context) =>
+              OrganizationProvider(client, context.read<AuthProvider>()),
         ),
         ChangeNotifierProvider(create: (_) => ThemeProvider()..load()),
       ],

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/error_banner.dart';
+import 'register_business_screen.dart';
 import 'verify_email_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -19,6 +20,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _isOrganizationSignup = false;
   String? _error;
 
   @override
@@ -33,6 +35,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!_formKey.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     setState(() => _error = null);
+    final isOrganizationSignup = _isOrganizationSignup;
     try {
       final auth = context.read<AuthProvider>();
       final needsVerification = await auth.register(
@@ -42,14 +45,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
       if (!mounted) return;
       if (!needsVerification) {
-        // AuthGate beneath this route already shows the new user's home.
-        Navigator.of(context).pop();
+        if (isOrganizationSignup) {
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute<void>(
+              builder: (_) => const RegisterBusinessScreen(isOnboarding: true),
+            ),
+          );
+        } else {
+          // AuthGate beneath this route already shows the new user's home.
+          Navigator.of(context).pop();
+        }
         return;
       }
       final email = auth.pendingEmail ?? _emailController.text.trim();
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
-          builder: (_) => VerifyEmailScreen(email: email),
+          builder: (_) => VerifyEmailScreen(
+            email: email,
+            isOrganizationSignup: isOrganizationSignup,
+          ),
         ),
       );
     } catch (error) {
@@ -100,9 +114,48 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     Text('Create account', style: textTheme.headlineMedium),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
-                      'Register with your name, email and a password of at least 6 characters.',
+                      _isOrganizationSignup
+                          ? 'Create your account, verify your email, then set up your organization profile to start managing slots.'
+                          : 'Register with your name, email and a password of at least 6 characters.',
                       style: textTheme.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _SignupRoleCard(
+                              key: const ValueKey('register-role-customer'),
+                              icon: Icons.event_available_outlined,
+                              title: 'Customer',
+                              subtitle: 'Book appointments',
+                              selected: !_isOrganizationSignup,
+                              onTap: isLoading
+                                  ? null
+                                  : () => setState(
+                                      () => _isOrganizationSignup = false,
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: _SignupRoleCard(
+                              key: const ValueKey('register-role-organization'),
+                              icon: Icons.storefront_outlined,
+                              title: 'Organization',
+                              subtitle: 'Manage your business slots',
+                              selected: _isOrganizationSignup,
+                              onTap: isLoading
+                                  ? null
+                                  : () => setState(
+                                      () => _isOrganizationSignup = true,
+                                    ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
@@ -209,11 +262,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     color: scheme.onPrimary,
                                   ),
                                 ),
-                                SizedBox(width: AppSpacing.sm),
-                                Text('Creating account…'),
+                                const SizedBox(width: AppSpacing.sm),
+                                Flexible(
+                                  child: Text(
+                                    _isOrganizationSignup
+                                        ? 'Creating organization…'
+                                        : 'Creating account…',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
                               ],
                             )
-                          : const Text('Create account'),
+                          : Text(
+                              _isOrganizationSignup
+                                  ? 'Continue as Organization'
+                                  : 'Create account',
+                            ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     TextButton(
@@ -225,6 +290,80 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ],
                 ),
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SignupRoleCard extends StatelessWidget {
+  const _SignupRoleCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final foreground = selected ? scheme.onPrimaryContainer : scheme.onSurface;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? scheme.primaryContainer : scheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          side: BorderSide(
+            color: selected ? scheme.primary : scheme.outlineVariant,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  icon,
+                  size: 20,
+                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  title,
+                  style: textTheme.titleMedium?.copyWith(
+                    color: foreground,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: selected
+                        ? scheme.onPrimaryContainer
+                        : scheme.onSurfaceVariant,
+                    height: 1.25,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

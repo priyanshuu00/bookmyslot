@@ -243,6 +243,15 @@ class AuthProvider extends ChangeNotifier {
     return user;
   }
 
+  /// Applies a fresh token and user returned after a session upgrade
+  /// (for example when a user creates an organization).
+  Future<void> applySession({required String token, required User user}) async {
+    await _api.saveToken(token);
+    _user = user;
+    _pendingEmail = null;
+    notifyListeners();
+  }
+
   /// Clears the saved token and signs the user out.
   Future<void> logout() async {
     _user = null;

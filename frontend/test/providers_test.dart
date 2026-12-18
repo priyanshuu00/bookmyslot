@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:frontend/models/analytics_model.dart';
 import 'package:frontend/models/booking_model.dart';
+import 'package:frontend/models/organization_model.dart';
 import 'package:frontend/models/slot_model.dart';
 import 'package:frontend/models/user_model.dart';
 import 'package:frontend/providers/auth_provider.dart';
 import 'package:frontend/providers/booking_provider.dart';
+import 'package:frontend/providers/organization_provider.dart';
 import 'package:frontend/providers/slot_provider.dart';
 import 'package:frontend/providers/theme_provider.dart';
 
@@ -19,6 +21,7 @@ void main() {
     late AuthProvider auth;
     late SlotProvider slots;
     late BookingProvider bookings;
+    late OrganizationProvider organizations;
 
     setUp(() {
       backend = FakeBackend();
@@ -26,6 +29,7 @@ void main() {
       auth = AuthProvider(api);
       slots = SlotProvider(api);
       bookings = BookingProvider(api, slots);
+      organizations = OrganizationProvider(api, auth);
     });
 
     test('ThemeProvider persists light, dark, and system modes', () async {
@@ -678,6 +682,164 @@ void main() {
       await invalid.restoreSession();
       expect(invalid.user, isNull);
       expect(await testApiClientKeepingStorage(backend).readToken(), isNull);
+    });
+
+    test(
+      'organization directory filters by search, category, and city',
+      () async {
+        await auth.login('aarav@example.com', 'password123');
+
+        final all = await organizations.fetchOrganizations();
+        expect(all.length, 3);
+        expect(
+          all.map((org) => org.name),
+          containsAll([
+            'City Care Clinic',
+            'Glow Salon & Spa',
+            'Peak Fitness Studio',
+          ]),
+        );
+        final clinic = await organizations.fetchOrganizations(
+          category: 'CLINIC',
+        );
+        expect(clinic.map((org) => org.id), [1]);
+        expect(clinic.single.availableSlotsCount, 2);
+
+        final search = await organizations.fetchOrganizations(query: 'glow');
+        expect(search.single.name, 'Glow Salon & Spa');
+        expect(search.single.category, OrganizationCategory.salon);
+
+        final city = await organizations.fetchOrganizations(city: 'Pune');
+        expect(city.single.id, 2);
+        expect(
+          backend.requests.any(
+            (r) => r.contains('/api/organizations') && r.contains('city=Pune'),
+          ),
+          isTrue,
+        );
+
+        final detail = await organizations.fetchOrganization(3);
+        expect(detail.name, 'Peak Fitness Studio');
+        expect(detail.category, OrganizationCategory.fitness);
+        expect(detail.city, 'Mumbai');
+        expect(detail.address, '8 Hill Road');
+        expect(
+          backend.requests.any((r) => r.contains('/api/organizations/3')),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'creating an organization upgrades USER to ADMIN and allows edits',
+      () async {
+        await auth.login('aarav@example.com', 'password123');
+        expect(auth.isAdmin, isFalse);
+
+        final created = await organizations.createOrganization(
+          name: 'Aarav Dental Care',
+          category: 'CLINIC',
+          description: 'Gentle dental checkups.',
+          city: 'Delhi',
+          address: '1 Main Road',
+          phone: '+91 90000 00000',
+        );
+        expect(created.name, 'Aarav Dental Care');
+        expect(created.category, OrganizationCategory.clinic);
+        expect(created.city, 'Delhi');
+        expect(auth.isAdmin, isTrue);
+        expect(auth.user?.role, UserRole.admin);
+        expect(auth.user?.id, 1);
+        expect(await slotsApiToken(backend), isNotEmpty);
+        expect(organizations.myOrganization?.id, created.id);
+        expect(
+          backend.requests.any(
+            (r) => r.startsWith('POST') && r.contains('/api/organizations'),
+          ),
+          isTrue,
+        );
+
+        final mine = await organizations.fetchMyOrganization();
+        expect(mine?.id, created.id);
+        expect(mine?.name, 'Aarav Dental Care');
+
+        final updated = await organizations.updateMyOrganization(
+          name: 'Aarav Dental Studio',
+          category: 'OTHER',
+          description: '',
+          city: 'Delhi',
+          address: '2 Main Road',
+          phone: '',
+        );
+        expect(updated.name, 'Aarav Dental Studio');
+        expect(updated.category, OrganizationCategory.other);
+        expect(updated.address, '2 Main Road');
+        expect(updated.description, isNull);
+        expect(updated.phone, isNull);
+        expect(organizations.myOrganization?.name, 'Aarav Dental Studio');
+        expect(
+          backend.requests.any(
+            (r) => r.startsWith('PATCH') && r.contains('/api/organizations/me'),
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test('slots and recommendations accept tenant filters', () async {
+      await auth.login('aarav@example.com', 'password123');
+      backend.slots.add({
+        'id': 99,
+        'organizationId': 2,
+        'date': '2030-01-01',
+        'startTime': '08:00',
+        'endTime': '09:00',
+        'status': 'AVAILABLE',
+      });
+
+      final orgOneSlots = await slots.fetchSlots(organizationId: 1);
+      expect(orgOneSlots.length, 4);
+      expect(orgOneSlots.every((slot) => slot.organizationId == 1), isTrue);
+      expect(orgOneSlots.any((slot) => slot.id == 99), isFalse);
+      expect(
+        backend.requests.any(
+          (r) => r.contains('/api/slots') && r.contains('organizationId=1'),
+        ),
+        isTrue,
+      );
+
+      final orgTwoRecs = await slots.fetchRecommendations(organizationId: 2);
+      expect(orgTwoRecs, isNotEmpty);
+      expect(orgTwoRecs.every((rec) => rec.slot.organizationId == 2), isTrue);
+      expect(orgTwoRecs.first.slot.id, 99);
+      expect(
+        backend.requests.any(
+          (r) =>
+              r.contains('/api/recommendations/slots') &&
+              r.contains('organizationId=2'),
+        ),
+        isTrue,
+      );
+
+      final orgTwoSlots = await slots.fetchSlots(
+        status: SlotStatus.available,
+        organizationId: 2,
+      );
+      expect(orgTwoSlots.map((slot) => slot.id), [99]);
+
+      await auth.logout();
+      await auth.login('admin@bookmyslot.com', 'admin123');
+      final mineSlots = await slots.fetchSlots(mine: true);
+      expect(mineSlots.length, 4);
+      expect(mineSlots.every((slot) => slot.organizationId == 1), isTrue);
+      expect(
+        backend.requests.any(
+          (r) => r.contains('/api/slots') && r.contains('mine=true'),
+        ),
+        isTrue,
+      );
+      final myOrg = await organizations.fetchMyOrganization();
+      expect(myOrg?.name, 'City Care Clinic');
     });
   });
 }

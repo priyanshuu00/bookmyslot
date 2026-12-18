@@ -372,6 +372,50 @@ class _BookingCard extends StatelessWidget {
                                     .onSurfaceVariant,
                               ),
                             ),
+                            if (slot.organization != null &&
+                                slot.organization!.name.isNotEmpty) ...[
+                              const SizedBox(height: AppSpacing.sm),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    Icons.storefront_outlined,
+                                    size: 16,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          slot.organization!.name,
+                                          style: textTheme.bodyMedium,
+                                        ),
+                                        if (slot.organization!.address !=
+                                                null &&
+                                            slot
+                                                .organization!
+                                                .address!
+                                                .isNotEmpty)
+                                          Text(
+                                            slot.organization!.address!,
+                                            style: textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                                ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ],
                         ),
                 ),

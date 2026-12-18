@@ -1,3 +1,5 @@
+import 'organization_model.dart';
+
 enum SlotStatus {
   available('AVAILABLE', 'Available'),
   booked('BOOKED', 'Booked');
@@ -26,6 +28,8 @@ class Slot {
     required this.endTime,
     required this.status,
     this.hasBookings = false,
+    this.organizationId,
+    this.organization,
   });
 
   final int id;
@@ -45,6 +49,9 @@ class Slot {
   /// The backend refuses to delete slots with existing bookings.
   final bool hasBookings;
 
+  final int? organizationId;
+  final OrganizationModel? organization;
+
   Slot copyWith({
     int? id,
     String? date,
@@ -52,6 +59,8 @@ class Slot {
     String? endTime,
     SlotStatus? status,
     bool? hasBookings,
+    int? organizationId,
+    OrganizationModel? organization,
   }) {
     return Slot(
       id: id ?? this.id,
@@ -60,10 +69,17 @@ class Slot {
       endTime: endTime ?? this.endTime,
       status: status ?? this.status,
       hasBookings: hasBookings ?? this.hasBookings,
+      organizationId: organizationId ?? this.organizationId,
+      organization: organization ?? this.organization,
     );
   }
 
   factory Slot.fromJson(Map<String, dynamic> json) {
+    final organization = json['organization'] == null
+        ? null
+        : OrganizationModel.fromJson(
+            Map<String, dynamic>.from(json['organization'] as Map),
+          );
     return Slot(
       id: (json['id'] as num).toInt(),
       date: _firstTen(json['date'] as String),
@@ -71,6 +87,9 @@ class Slot {
       endTime: _firstFive(json['endTime'] as String),
       status: SlotStatus.fromApi(json['status'] as String? ?? 'AVAILABLE'),
       hasBookings: json['hasBookings'] as bool? ?? false,
+      organizationId:
+          (json['organizationId'] as num?)?.toInt() ?? organization?.id,
+      organization: organization,
     );
   }
 
@@ -82,6 +101,8 @@ class Slot {
       'endTime': endTime,
       'status': status.apiValue,
       'hasBookings': hasBookings,
+      if (organizationId != null) 'organizationId': organizationId,
+      if (organization != null) 'organization': organization!.toJson(),
     };
   }
 
