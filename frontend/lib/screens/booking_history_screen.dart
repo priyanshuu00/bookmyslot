@@ -10,6 +10,7 @@ import '../widgets/error_banner.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/state_views.dart';
 import 'available_slots_screen.dart';
+import 'qr_ticket_screen.dart';
 
 enum _BookingTab { upcoming, history }
 
@@ -80,6 +81,12 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     );
     if (!mounted) return;
     await _loadBookings();
+  }
+
+  Future<void> _openQrTicket(Booking booking) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => QrTicketScreen(booking: booking)),
+    );
   }
 
   Future<void> _confirmCancel(Booking booking) async {
@@ -218,6 +225,9 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                           booking: booking,
                           isCancelling: _cancellingId == booking.id,
                           isBusy: isCancelling,
+                          onShowQr: _isUpcoming(booking)
+                              ? () => _openQrTicket(booking)
+                              : null,
                           onCancel: _isUpcoming(booking)
                               ? () => _confirmCancel(booking)
                               : null,
@@ -238,12 +248,14 @@ class _BookingCard extends StatelessWidget {
     required this.booking,
     required this.isCancelling,
     required this.isBusy,
+    required this.onShowQr,
     required this.onCancel,
   });
 
   final Booking booking;
   final bool isCancelling;
   final bool isBusy;
+  final VoidCallback? onShowQr;
   final VoidCallback? onCancel;
 
   @override
@@ -293,6 +305,14 @@ class _BookingCard extends StatelessWidget {
                 StatusBadge.booking(booking.status),
               ],
             ),
+            if (onShowQr != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              OutlinedButton.icon(
+                onPressed: isBusy ? null : onShowQr,
+                icon: const Icon(Icons.qr_code_2),
+                label: const Text('Show QR Ticket'),
+              ),
+            ],
             if (onCancel != null) ...[
               const SizedBox(height: AppSpacing.md),
               OutlinedButton.icon(

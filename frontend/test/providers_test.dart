@@ -2,6 +2,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:frontend/models/analytics_model.dart';
 import 'package:frontend/models/booking_model.dart';
 import 'package:frontend/models/slot_model.dart';
 import 'package:frontend/models/user_model.dart';
@@ -414,6 +415,250 @@ void main() {
         final all = await bookings.fetchAllBookings();
         expect(all.length, 3);
         expect(all.every((booking) => booking.user != null), isTrue);
+      },
+    );
+
+    test(
+      'fetchBookingQr, checkInByQr, duplicate 409, and fetchCheckIns',
+      () async {
+        await auth.login('aarav@example.com', 'password123');
+
+        final token = await bookings.fetchBookingQr(1);
+        expect(token, 'qr-1');
+        expect(
+          backend.requests.any((r) => r.contains('/api/bookings/1/qr')),
+          isTrue,
+        );
+
+        await expectLater(
+          bookings.fetchBookingQr(3),
+          throwsA(
+            isA<Exception>().having(
+              (e) => e.toString(),
+              'message',
+              contains('You can only view your own bookings'),
+            ),
+          ),
+        );
+
+        final upcoming = await bookings.fetchMyBookings(filter: 'upcoming');
+        expect(upcoming.first.qrToken, 'qr-1');
+
+        await auth.logout();
+        await auth.login('admin@bookmyslot.com', 'admin123');
+
+        final checkedIn = await bookings.checkInByQr(token!);
+        expect(checkedIn.status, BookingStatus.checkedIn);
+        expect(checkedIn.checkedInAt, isNotNull);
+        expect(checkedIn.user?.name, 'Aarav Sharma');
+        expect(checkedIn.slot?.startTime, '11:00');
+        expect(backend.bookings.first['status'], 'CHECKED_IN');
+
+        await expectLater(
+          bookings.checkInByQr(token),
+          throwsA(
+            isA<Exception>().having(
+              (e) => e.toString(),
+              'message',
+              contains('Customer is already checked in'),
+            ),
+          ),
+        );
+        await expectLater(
+          bookings.checkInByQr('missing-token'),
+          throwsA(
+            isA<Exception>().having(
+              (e) => e.toString(),
+              'message',
+              contains('Invalid QR code'),
+            ),
+          ),
+        );
+
+        final checkIns = await bookings.fetchCheckIns();
+        expect(checkIns.map((b) => b.id), contains(1));
+        expect(checkIns.first.status, BookingStatus.checkedIn);
+        expect(
+          backend.requests.any((r) => r.contains('/api/admin/check-ins')),
+          isTrue,
+        );
+      },
+    );
+
+    test('booking parses QR fields and new lifecycle statuses', () {
+      final booking = Booking.fromJson({
+        'id': 9,
+        'userId': 1,
+        'slotId': 2,
+        'status': 'NO_SHOW',
+        'createdAt': '2026-12-18T10:00:00.000Z',
+        'qrToken': 'abc',
+        'checkedInAt': '2026-12-18T10:05:00.000Z',
+        'completedAt': '2026-12-18T10:30:00.000Z',
+        'noShowAt': '2026-12-18T11:00:00.000Z',
+      });
+      expect(booking.status, BookingStatus.noShow);
+      expect(booking.qrToken, 'abc');
+      expect(booking.checkedInAt, isNotNull);
+      expect(booking.completedAt, isNotNull);
+      expect(booking.noShowAt, isNotNull);
+      expect(BookingStatus.fromApi('CHECKED_IN'), BookingStatus.checkedIn);
+      expect(BookingStatus.fromApi('COMPLETED'), BookingStatus.completed);
+    });
+
+    test('admin updates booking status with lifecycle validation', () async {
+      await auth.login('admin@bookmyslot.com', 'admin123');
+      await bookings.checkInByQr('qr-1');
+
+      await expectLater(
+        bookings.updateBookingStatus(1, 'NO_SHOW'),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'message',
+            contains('Checked-in bookings can only be completed'),
+          ),
+        ),
+      );
+
+      final completed = await bookings.updateBookingStatus(1, 'COMPLETED');
+      expect(completed.status, BookingStatus.completed);
+      expect(completed.completedAt, isNotNull);
+      expect(backend.bookings.first['status'], 'COMPLETED');
+      expect(
+        backend.requests.any(
+          (r) =>
+              r.contains('PATCH') && r.contains('/api/admin/bookings/1/status'),
+        ),
+        isTrue,
+      );
+
+      await expectLater(
+        bookings.updateBookingStatus(1, 'NO_SHOW'),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'message',
+            contains('Booking status cannot be changed once finalized'),
+          ),
+        ),
+      );
+
+      final noShow = await bookings.updateBookingStatus(3, 'NO_SHOW');
+      expect(noShow.status, BookingStatus.noShow);
+      expect(noShow.noShowAt, isNotNull);
+
+      await expectLater(
+        bookings.updateBookingStatus(999, 'COMPLETED'),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'message',
+            contains('Booking not found'),
+          ),
+        ),
+      );
+    });
+
+    test(
+      'admin analytics, no-shows, and customer history report stats',
+      () async {
+        final now = DateTime.now().toUtc();
+        String at(int minutesAgo) =>
+            now.subtract(Duration(minutes: minutesAgo)).toIso8601String();
+        for (final item in [
+          (10, 1, 30),
+          (11, 1, 20),
+          (12, 3, 15),
+          (13, 3, 10),
+          (14, 3, 5),
+        ]) {
+          backend.bookings.add({
+            'id': item.$1,
+            'userId': item.$2,
+            'slotId': 1,
+            'status': 'NO_SHOW',
+            'qrToken': 'qr-${item.$1}',
+            'noShowAt': at(item.$3),
+            'createdAt': at(item.$3),
+          });
+        }
+        backend.bookings.add({
+          'id': 15,
+          'userId': 1,
+          'slotId': 3,
+          'status': 'COMPLETED',
+          'qrToken': 'qr-15',
+          'completedAt': at(50),
+          'createdAt': at(60),
+        });
+
+        await auth.login('admin@bookmyslot.com', 'admin123');
+
+        final analytics = await bookings.fetchAdminAnalytics();
+        expect(analytics.totalAppointments, 9);
+        expect(analytics.confirmed, 2);
+        expect(analytics.completed, 1);
+        expect(analytics.cancelled, 1);
+        expect(analytics.noShows, 5);
+        expect(analytics.attendanceRate, closeTo(11.11, 0.001));
+        expect(analytics.noShowRate, closeTo(55.56, 0.001));
+        expect(analytics.popularTimes.first.startTime, '09:00');
+        expect(analytics.popularTimes.first.count, 5);
+        expect(analytics.flaggedCustomersCount, 1);
+        expect(
+          backend.requests.any((r) => r.contains('/api/admin/analytics')),
+          isTrue,
+        );
+
+        final report = await bookings.fetchNoShows();
+        expect(report.warningThreshold, 2);
+        expect(report.flagThreshold, 3);
+        expect(report.records.length, 5);
+        expect(report.customers.map((customer) => customer.name), [
+          'Neha Verma',
+          'Aarav Sharma',
+        ]);
+        expect(report.customers.first.noShows, 3);
+        expect(report.customers.first.flagStatus, AttendanceFlag.flagged);
+        expect(report.customers.last.noShows, 2);
+        expect(report.customers.last.flagStatus, AttendanceFlag.warning);
+
+        final history = await bookings.fetchCustomerHistory(1);
+        expect(history.name, 'Aarav Sharma');
+        expect(history.email, 'aarav@example.com');
+        expect(history.totalBookings, 5);
+        expect(history.completed, 1);
+        expect(history.cancelled, 1);
+        expect(history.noShows, 2);
+        expect(history.flagStatus, AttendanceFlag.warning);
+        expect(history.bookings.length, 5);
+        expect(
+          history.bookings.every((booking) => booking.slot != null),
+          isTrue,
+        );
+        expect(
+          history.bookings.any(
+            (booking) => booking.status == BookingStatus.noShow,
+          ),
+          isTrue,
+        );
+        expect(
+          backend.requests.any(
+            (r) => r.contains('/api/admin/customers/1/history'),
+          ),
+          isTrue,
+        );
+        await expectLater(
+          bookings.fetchCustomerHistory(999),
+          throwsA(
+            isA<Exception>().having(
+              (e) => e.toString(),
+              'message',
+              contains('Customer not found'),
+            ),
+          ),
+        );
       },
     );
 

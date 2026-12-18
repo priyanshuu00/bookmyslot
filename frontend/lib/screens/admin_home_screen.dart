@@ -10,7 +10,9 @@ import '../widgets/error_banner.dart';
 import '../widgets/slot_card.dart';
 import '../widgets/state_views.dart';
 import '../widgets/theme_mode_button.dart';
+import 'admin_analytics_screen.dart';
 import 'admin_bookings_screen.dart';
+import 'admin_qr_scanner_screen.dart';
 
 class AdminHomeScreen extends StatefulWidget {
   const AdminHomeScreen({super.key});
@@ -57,6 +59,18 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   Future<void> _openBookings() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const AdminBookingsScreen()),
+    );
+  }
+
+  Future<void> _openScanner() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const AdminQrScannerScreen()),
+    );
+  }
+
+  Future<void> _openAnalytics() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const AdminAnalyticsScreen()),
     );
   }
 
@@ -175,6 +189,36 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                             onPressed: _openBookings,
                             icon: const Icon(Icons.list_alt_outlined),
                             label: const Text('View all bookings'),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _openScanner,
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.sm,
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.qr_code_scanner),
+                                  label: const Text('Scan QR'),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _openAnalytics,
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.sm,
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.analytics_outlined),
+                                  label: const Text('Analytics'),
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: AppSpacing.lg),
                           if (_error != null) ...[

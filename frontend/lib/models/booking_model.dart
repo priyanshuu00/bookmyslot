@@ -3,11 +3,14 @@ import 'user_model.dart';
 
 enum BookingStatus {
   confirmed('CONFIRMED', 'Confirmed'),
-  cancelled('CANCELLED', 'Cancelled');
+  checkedIn('CHECKED_IN', 'Checked In'),
+  completed('COMPLETED', 'Completed'),
+  cancelled('CANCELLED', 'Cancelled'),
+  noShow('NO_SHOW', 'No Show');
 
   const BookingStatus(this.apiValue, this.label);
 
-  /// Value stored by the backend (`CONFIRMED` / `CANCELLED`).
+  /// Value stored by the backend (`CONFIRMED`, `CANCELLED`, etc.).
   final String apiValue;
 
   /// Human-readable name for the UI.
@@ -30,6 +33,10 @@ class Booking {
     required this.createdAt,
     this.slot,
     this.user,
+    this.qrToken,
+    this.checkedInAt,
+    this.completedAt,
+    this.noShowAt,
   });
 
   final int id;
@@ -42,6 +49,11 @@ class Booking {
   final Slot? slot;
   final User? user;
 
+  final String? qrToken;
+  final DateTime? checkedInAt;
+  final DateTime? completedAt;
+  final DateTime? noShowAt;
+
   Booking copyWith({
     int? id,
     int? userId,
@@ -50,6 +62,10 @@ class Booking {
     DateTime? createdAt,
     Slot? slot,
     User? user,
+    String? qrToken,
+    DateTime? checkedInAt,
+    DateTime? completedAt,
+    DateTime? noShowAt,
   }) {
     return Booking(
       id: id ?? this.id,
@@ -59,6 +75,10 @@ class Booking {
       createdAt: createdAt ?? this.createdAt,
       slot: slot ?? this.slot,
       user: user ?? this.user,
+      qrToken: qrToken ?? this.qrToken,
+      checkedInAt: checkedInAt ?? this.checkedInAt,
+      completedAt: completedAt ?? this.completedAt,
+      noShowAt: noShowAt ?? this.noShowAt,
     );
   }
 
@@ -77,6 +97,10 @@ class Booking {
       user: json['user'] == null
           ? null
           : User.fromJson(Map<String, dynamic>.from(json['user'] as Map)),
+      qrToken: json['qrToken'] as String?,
+      checkedInAt: DateTime.tryParse(json['checkedInAt'] as String? ?? ''),
+      completedAt: DateTime.tryParse(json['completedAt'] as String? ?? ''),
+      noShowAt: DateTime.tryParse(json['noShowAt'] as String? ?? ''),
     );
   }
 
@@ -89,6 +113,10 @@ class Booking {
       'createdAt': createdAt.toIso8601String(),
       if (slot != null) 'slot': slot!.toJson(),
       if (user != null) 'user': user!.toJson(),
+      if (qrToken != null) 'qrToken': qrToken,
+      if (checkedInAt != null) 'checkedInAt': checkedInAt!.toIso8601String(),
+      if (completedAt != null) 'completedAt': completedAt!.toIso8601String(),
+      if (noShowAt != null) 'noShowAt': noShowAt!.toIso8601String(),
     };
   }
 }

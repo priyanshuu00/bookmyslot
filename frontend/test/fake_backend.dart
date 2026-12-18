@@ -94,6 +94,7 @@ class FakeBackend implements HttpClientAdapter {
         'userId': 1,
         'slotId': 2,
         'status': 'CONFIRMED',
+        'qrToken': 'qr-1',
         'createdAt': ago(300),
       },
       {
@@ -101,6 +102,7 @@ class FakeBackend implements HttpClientAdapter {
         'userId': 1,
         'slotId': 3,
         'status': 'CANCELLED',
+        'qrToken': null,
         'createdAt': ago(200),
       },
       {
@@ -108,6 +110,7 @@ class FakeBackend implements HttpClientAdapter {
         'userId': 3,
         'slotId': 4,
         'status': 'CONFIRMED',
+        'qrToken': 'qr-3',
         'createdAt': ago(100),
       },
     ]);
@@ -122,6 +125,24 @@ class FakeBackend implements HttpClientAdapter {
   final List<String> requests = [];
 
   static const String validOtp = '123456';
+  static const int noShowWarningThreshold = 2;
+  static const int noShowFlagThreshold = 3;
+  static const Map<String, String> _statusStatKeys = {
+    'CONFIRMED': 'confirmed',
+    'CHECKED_IN': 'checkedIn',
+    'COMPLETED': 'completed',
+    'CANCELLED': 'cancelled',
+    'NO_SHOW': 'noShows',
+  };
+
+  static double _percent(int part, int total) =>
+      total == 0 ? 0 : (part / total * 10000).round() / 100;
+
+  String _attendanceFlag(int noShows) {
+    if (noShows >= noShowFlagThreshold) return 'FLAGGED';
+    if (noShows >= noShowWarningThreshold) return 'WARNING';
+    return 'NORMAL';
+  }
 
   /// Adds an unverified user for tests that start from the login screen.
   void addUnverifiedUser({
@@ -635,15 +656,94 @@ class FakeBackend implements HttpClientAdapter {
         return _error(409, 'Slot is already booked');
       }
       slot['status'] = 'BOOKED';
+      final id = _nextBookingId++;
       final booking = {
-        'id': _nextBookingId++,
+        'id': id,
         'userId': user['id'],
         'slotId': slotId,
         'status': 'CONFIRMED',
+        'qrToken': 'qr-$id',
         'createdAt': DateTime.now().toUtc().toIso8601String(),
       };
       bookings.add(booking);
       return _json(201, _bookingJson(booking));
+    }
+
+    if (path.startsWith('/api/bookings/') &&
+        path.endsWith('/qr') &&
+        method == 'GET') {
+      final segments = path.split('/');
+      final id = int.tryParse(segments[segments.length - 2]);
+      if (id == null || id <= 0) return _error(400, 'Invalid booking id');
+      final booking = bookings.where((b) => b['id'] == id).firstOrNull;
+      if (booking == null) return _error(404, 'Booking not found');
+      if (booking['userId'] != user['id'] && !isAdmin) {
+        return _error(403, 'You can only view your own bookings');
+      }
+      if (booking['qrToken'] == null && booking['status'] == 'CONFIRMED') {
+        booking['qrToken'] = 'qr-$id';
+      }
+      final slot = slots.where((s) => s['id'] == booking['slotId']).firstOrNull;
+      final owner = users
+          .where((u) => u['id'] == booking['userId'])
+          .firstOrNull;
+      return _json(200, {
+        'bookingId': booking['id'],
+        'qrToken': booking['qrToken'],
+        'status': booking['status'],
+        'checkedInAt': booking['checkedInAt'],
+        'slot': slot == null ? null : _slotJson(slot),
+        'user': owner == null ? null : _publicUser(owner),
+      });
+    }
+
+    if (path == '/api/admin/check-in' && method == 'POST') {
+      if (!isAdmin) return _error(403, 'Admin access required');
+      final qrToken = body['qrToken'];
+      if (qrToken is! String || qrToken.isEmpty) {
+        return _validationError([
+          {
+            'path': 'qrToken',
+            'message': 'Too small: expected string to have >=1 characters',
+          },
+        ]);
+      }
+      final booking = bookings
+          .where((b) => b['qrToken'] == qrToken)
+          .firstOrNull;
+      if (booking == null) return _error(404, 'Invalid QR code');
+      if (booking['status'] == 'CHECKED_IN') {
+        return _error(409, 'Customer is already checked in');
+      }
+      if (booking['status'] == 'CANCELLED') {
+        return _error(400, 'Booking has been cancelled');
+      }
+      if (booking['status'] == 'NO_SHOW') {
+        return _error(400, 'Booking was marked as no-show');
+      }
+      if (booking['status'] == 'COMPLETED') {
+        return _error(400, 'Booking is already completed');
+      }
+      booking['status'] = 'CHECKED_IN';
+      booking['checkedInAt'] = DateTime.now().toUtc().toIso8601String();
+      return _json(200, {
+        'message': 'Check-in successful',
+        'booking': _bookingJson(booking, includeUser: true),
+      });
+    }
+
+    if (path == '/api/admin/check-ins' && method == 'GET') {
+      if (!isAdmin) return _error(403, 'Admin access required');
+      final result = bookings.where((b) => b['status'] == 'CHECKED_IN').toList()
+        ..sort(
+          (a, b) => ((b['checkedInAt'] as String?) ?? '').compareTo(
+            (a['checkedInAt'] as String?) ?? '',
+          ),
+        );
+      return _json(
+        200,
+        result.map((b) => _bookingJson(b, includeUser: true)).toList(),
+      );
     }
 
     if (path.startsWith('/api/bookings/') &&
@@ -664,6 +764,227 @@ class FakeBackend implements HttpClientAdapter {
       slot?['status'] = 'AVAILABLE';
       booking['status'] = 'CANCELLED';
       return _json(200, _bookingJson(booking));
+    }
+
+    if (path.startsWith('/api/admin/bookings/') &&
+        path.endsWith('/status') &&
+        method == 'PATCH') {
+      if (!isAdmin) return _error(403, 'Admin access required');
+      final segments = path.split('/');
+      final id = int.tryParse(segments[segments.length - 2]);
+      if (id == null || id <= 0) return _error(400, 'Invalid booking id');
+      final status = body['status'];
+      if (status is! String ||
+          !const ['COMPLETED', 'NO_SHOW', 'CANCELLED'].contains(status)) {
+        return _validationError([
+          {
+            'path': 'status',
+            'message': 'Invalid option: expected one of "COMPLETED"|"NO_SHOW"|"CANCELLED"',
+          },
+        ]);
+      }
+      final booking = bookings.where((b) => b['id'] == id).firstOrNull;
+      if (booking == null) return _error(404, 'Booking not found');
+      if (const [
+        'CANCELLED',
+        'COMPLETED',
+        'NO_SHOW',
+      ].contains(booking['status'])) {
+        return _error(400, 'Booking status cannot be changed once finalized');
+      }
+      if (booking['status'] == 'CHECKED_IN' && status != 'COMPLETED') {
+        return _error(400, 'Checked-in bookings can only be completed');
+      }
+      booking['status'] = status;
+      if (status == 'COMPLETED') {
+        booking['completedAt'] = DateTime.now().toUtc().toIso8601String();
+      }
+      if (status == 'NO_SHOW') {
+        booking['noShowAt'] = DateTime.now().toUtc().toIso8601String();
+      }
+      if (status == 'CANCELLED') {
+        final slot = slots
+            .where((s) => s['id'] == booking['slotId'])
+            .firstOrNull;
+        slot?['status'] = 'AVAILABLE';
+      }
+      return _json(200, {
+        'message': 'Booking status updated',
+        'booking': _bookingJson(booking, includeUser: true),
+      });
+    }
+
+    if (path == '/api/admin/analytics' && method == 'GET') {
+      if (!isAdmin) return _error(403, 'Admin access required');
+      final counts = {
+        'CONFIRMED': 0,
+        'CHECKED_IN': 0,
+        'COMPLETED': 0,
+        'CANCELLED': 0,
+        'NO_SHOW': 0,
+      };
+      var totalAppointments = 0;
+      final timeCounts = <String, int>{};
+      final noShowCounts = <int, int>{};
+      final now = DateTime.now().toUtc();
+      final days = [
+        for (var i = 6; i >= 0; i--)
+          DateTime.utc(now.year, now.month, now.day - i),
+      ];
+      String isoDate(DateTime value) {
+        final y = value.year.toString().padLeft(4, '0');
+        final m = value.month.toString().padLeft(2, '0');
+        final d = value.day.toString().padLeft(2, '0');
+        return '$y-$m-$d';
+      }
+
+      final dailyCounts = {for (final day in days) isoDate(day): 0};
+      for (final booking in bookings) {
+        final status = booking['status'] as String? ?? 'CONFIRMED';
+        counts[status] = (counts[status] ?? 0) + 1;
+        totalAppointments += 1;
+        if (status == 'NO_SHOW') {
+          final userId = booking['userId'] as int;
+          noShowCounts[userId] = (noShowCounts[userId] ?? 0) + 1;
+        }
+        final slot = slots
+            .where((s) => s['id'] == booking['slotId'])
+            .firstOrNull;
+        if (slot == null) continue;
+        final day = slot['date'] as String;
+        if (dailyCounts.containsKey(day)) {
+          dailyCounts[day] = dailyCounts[day]! + 1;
+        }
+        final startTime = slot['startTime'] as String;
+        timeCounts[startTime] = (timeCounts[startTime] ?? 0) + 1;
+      }
+      final popularTimes = timeCounts.entries.toList()
+        ..sort((a, b) {
+          final byCount = b.value.compareTo(a.value);
+          return byCount != 0 ? byCount : a.key.compareTo(b.key);
+        });
+      final flaggedCustomersCount = noShowCounts.values
+          .where((count) => count >= noShowFlagThreshold)
+          .length;
+      return _json(200, {
+        'summary': {
+          'totalAppointments': totalAppointments,
+          'confirmed': counts['CONFIRMED'],
+          'checkedIn': counts['CHECKED_IN'],
+          'completed': counts['COMPLETED'],
+          'cancelled': counts['CANCELLED'],
+          'noShows': counts['NO_SHOW'],
+          'attendanceRate': _percent(
+            (counts['COMPLETED'] ?? 0) + (counts['CHECKED_IN'] ?? 0),
+            totalAppointments,
+          ),
+          'noShowRate': _percent(counts['NO_SHOW'] ?? 0, totalAppointments),
+        },
+        'dailyTrends': [
+          for (final day in days)
+            {'date': isoDate(day), 'count': dailyCounts[isoDate(day)]},
+        ],
+        'popularTimes': [
+          for (final entry in popularTimes.take(5))
+            {'startTime': entry.key, 'count': entry.value},
+        ],
+        'flaggedCustomersCount': flaggedCustomersCount,
+      });
+    }
+
+    if (path == '/api/admin/no-shows' && method == 'GET') {
+      if (!isAdmin) return _error(403, 'Admin access required');
+      final statsByUser = <int, Map<String, int>>{};
+      for (final booking in bookings) {
+        final userId = booking['userId'] as int;
+        final stats = statsByUser.putIfAbsent(
+          userId,
+          () => {
+            'totalBookings': 0,
+            'confirmed': 0,
+            'checkedIn': 0,
+            'completed': 0,
+            'cancelled': 0,
+            'noShows': 0,
+          },
+        );
+        stats['totalBookings'] = stats['totalBookings']! + 1;
+        final key = _statusStatKeys[booking['status']];
+        if (key != null) stats[key] = stats[key]! + 1;
+      }
+      final customerSummary = <Map<String, dynamic>>[];
+      for (final entry in statsByUser.entries) {
+        final noShows = entry.value['noShows'] ?? 0;
+        if (noShows < 1) continue;
+        final customer = users.where((u) => u['id'] == entry.key).firstOrNull;
+        customerSummary.add({
+          'userId': entry.key,
+          'name': customer?['name'],
+          'email': customer?['email'],
+          'totalBookings': entry.value['totalBookings'],
+          'completed': entry.value['completed'],
+          'cancelled': entry.value['cancelled'],
+          'noShows': noShows,
+          'flagStatus': _attendanceFlag(noShows),
+        });
+      }
+      customerSummary.sort(
+        (a, b) => (b['noShows'] as int).compareTo(a['noShows'] as int),
+      );
+      final records = bookings.where((b) => b['status'] == 'NO_SHOW').toList()
+        ..sort(
+          (a, b) => ((b['noShowAt'] as String?) ?? '').compareTo(
+            (a['noShowAt'] as String?) ?? '',
+          ),
+        );
+      return _json(200, {
+        'thresholds': {
+          'warning': noShowWarningThreshold,
+          'flag': noShowFlagThreshold,
+        },
+        'records': records
+            .map((b) => _bookingJson(b, includeUser: true))
+            .toList(),
+        'customerSummary': customerSummary,
+      });
+    }
+
+    if (path.startsWith('/api/admin/customers/') &&
+        path.endsWith('/history') &&
+        method == 'GET') {
+      if (!isAdmin) return _error(403, 'Admin access required');
+      final segments = path.split('/');
+      final id = int.tryParse(segments[segments.length - 2]);
+      if (id == null || id <= 0) return _error(400, 'Invalid customer id');
+      final customer = users.where((u) => u['id'] == id).firstOrNull;
+      if (customer == null) return _error(404, 'Customer not found');
+      final userBookings = bookings.where((b) => b['userId'] == id).toList()
+        ..sort(
+          (a, b) => ((b['createdAt'] as String?) ?? '').compareTo(
+            (a['createdAt'] as String?) ?? '',
+          ),
+        );
+      final stats = {
+        'totalBookings': userBookings.length,
+        'confirmed': 0,
+        'checkedIn': 0,
+        'completed': 0,
+        'cancelled': 0,
+        'noShows': 0,
+      };
+      for (final booking in userBookings) {
+        final key = _statusStatKeys[booking['status']];
+        if (key != null) stats[key] = stats[key]! + 1;
+      }
+      return _json(200, {
+        'customer': {
+          'id': customer['id'],
+          'name': customer['name'],
+          'email': customer['email'],
+        },
+        'stats': {...stats, 'flagStatus': _attendanceFlag(stats['noShows']!)},
+        'bookings': userBookings.map((b) => _bookingJson(b)).toList(),
+      });
     }
 
     return _error(404, 'Not found');

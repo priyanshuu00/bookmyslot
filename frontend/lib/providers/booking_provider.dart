@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../models/analytics_model.dart';
 import '../models/booking_model.dart';
 import '../services/api_client.dart';
 import 'slot_provider.dart';
@@ -100,6 +101,116 @@ class BookingProvider extends ChangeNotifier {
     } finally {
       _isLoading = false;
       notifyListeners();
+    }
+  }
+
+  /// GET `/api/bookings/:id/qr`
+  Future<String?> fetchBookingQr(int bookingId) async {
+    try {
+      final response = await _api.dio.get('/api/bookings/$bookingId/qr');
+      final data = Map<String, dynamic>.from(response.data as Map);
+      return data['qrToken'] as String?;
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    }
+  }
+
+  /// POST `/api/admin/check-in` with `{ qrToken }`
+  Future<Booking> checkInByQr(String qrToken) async {
+    try {
+      final response = await _api.dio.post(
+        '/api/admin/check-in',
+        data: {'qrToken': qrToken},
+      );
+      final data = Map<String, dynamic>.from(response.data as Map);
+      final booking = _parseBooking(data['booking']);
+      final index = _bookings.indexWhere((item) => item.id == booking.id);
+      if (index == -1) {
+        _bookings.insert(0, booking);
+      } else {
+        _bookings[index] = booking;
+      }
+      notifyListeners();
+      return booking;
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    }
+  }
+
+  /// GET `/api/admin/check-ins`
+  Future<List<Booking>> fetchCheckIns() async {
+    try {
+      final response = await _api.dio.get('/api/admin/check-ins');
+      return _parseBookings(response.data);
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    }
+  }
+
+  /// PATCH `/api/admin/bookings/:id/status` with `{ status }`
+  Future<Booking> updateBookingStatus(int bookingId, String status) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final response = await _api.dio.patch(
+        '/api/admin/bookings/$bookingId/status',
+        data: {'status': status},
+      );
+      final data = Map<String, dynamic>.from(response.data as Map);
+      final booking = _parseBooking(data['booking']);
+      final index = _bookings.indexWhere((item) => item.id == booking.id);
+      if (index == -1) {
+        _bookings.insert(0, booking);
+      } else {
+        _bookings[index] = booking;
+      }
+      if (status == BookingStatus.cancelled.apiValue) {
+        await _refreshSlots();
+      }
+      return booking;
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// GET `/api/admin/analytics`
+  Future<AdminAnalytics> fetchAdminAnalytics() async {
+    try {
+      final response = await _api.dio.get('/api/admin/analytics');
+      return AdminAnalytics.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    }
+  }
+
+  /// GET `/api/admin/no-shows`
+  Future<NoShowReport> fetchNoShows() async {
+    try {
+      final response = await _api.dio.get('/api/admin/no-shows');
+      return NoShowReport.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    }
+  }
+
+  /// GET `/api/admin/customers/:id/history`
+  Future<CustomerHistory> fetchCustomerHistory(int userId) async {
+    try {
+      final response = await _api.dio.get(
+        '/api/admin/customers/$userId/history',
+      );
+      return CustomerHistory.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
     }
   }
 

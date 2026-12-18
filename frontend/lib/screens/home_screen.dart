@@ -14,6 +14,7 @@ import '../widgets/status_badge.dart';
 import '../widgets/theme_mode_button.dart';
 import 'available_slots_screen.dart';
 import 'booking_history_screen.dart';
+import 'qr_ticket_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -89,6 +90,12 @@ class _HomeScreenState extends State<HomeScreen> {
         .push(MaterialPageRoute<void>(builder: (_) => screen));
     if (!mounted) return;
     await Future.wait([_loadNextBooking(), _loadRecommendations()]);
+  }
+
+  Future<void> _openQrTicket(Booking booking) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => QrTicketScreen(booking: booking)),
+    );
   }
 
   @override
@@ -319,6 +326,12 @@ class _HomeScreenState extends State<HomeScreen> {
               style: textTheme.bodyLarge?.copyWith(
                 color: scheme.onPrimaryContainer,
               ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            OutlinedButton.icon(
+              onPressed: () => _openQrTicket(booking),
+              icon: const Icon(Icons.qr_code_2),
+              label: const Text('Show QR Ticket'),
             ),
           ],
         ),

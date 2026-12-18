@@ -1,11 +1,15 @@
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:frontend/main.dart';
 import 'package:frontend/services/api_client.dart';
+import 'package:frontend/widgets/error_banner.dart';
+import 'package:frontend/widgets/status_badge.dart';
 import 'package:frontend/widgets/recommended_slot_card.dart';
 import 'package:frontend/widgets/slot_card.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import 'fake_backend.dart';
 
@@ -405,6 +409,117 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('QR ticket shows booking details and white scannable QR card', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final backend = FakeBackend();
+    await _signInAs(tester, backend);
+    expect(find.text('Show QR Ticket'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Show QR Ticket'));
+    await tester.tap(find.text('Show QR Ticket'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('QR Ticket'), findsOneWidget);
+    expect(find.text('#1'), findsOneWidget);
+    expect(find.text('Confirmed'), findsOneWidget);
+    expect(find.text('11:00 – 12:00'), findsOneWidget);
+    expect(find.byType(QrImageView), findsOneWidget);
+    expect(
+      backend.requests.any((r) => r.contains('/api/bookings/1/qr')),
+      isTrue,
+    );
+
+    final qrCard = tester.widget<Container>(
+      find.byKey(const ValueKey('qr-code-card')),
+    );
+    expect((qrCard.decoration as BoxDecoration).color, Colors.white);
+    final qrView = tester.widget<QrImageView>(find.byType(QrImageView));
+    expect(qrView.backgroundColor, Colors.white);
+    expect(qrView.semanticsLabel, 'QR code for booking #1');
+    expect(tester.takeException(), isNull);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('My Bookings'));
+    await tester.tap(find.text('My Bookings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Show QR Ticket'), findsWidgets);
+    expect(find.text('Cancel booking'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Admin checks in a customer with the manual QR fallback', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final backend = FakeBackend();
+    await _signInAs(tester, backend, admin: true);
+    expect(find.text('Scan QR'), findsOneWidget);
+
+    await tester.tap(find.text('Scan QR'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter code manually'), findsOneWidget);
+
+    await tester.tap(find.text('Enter code manually'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'qr-1');
+    await tester.tap(find.text('Check in'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Check-in successful'), findsOneWidget);
+    expect(find.text('Aarav Sharma'), findsOneWidget);
+    expect(find.textContaining('11:00 – 12:00'), findsOneWidget);
+    expect(find.text('Checked in at'), findsOneWidget);
+    expect(backend.bookings.first['status'], 'CHECKED_IN');
+    expect(
+      backend.requests.any(
+        (r) => r.contains('POST') && r.contains('/api/admin/check-in'),
+      ),
+      isTrue,
+    );
+
+    await tester.tap(find.text('Scan next'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter code manually'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Admin scan shows ErrorBanner on duplicate 409 check-in', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final backend = FakeBackend();
+    backend.bookings.first['status'] = 'CHECKED_IN';
+    backend.bookings.first['checkedInAt'] = DateTime.now()
+        .toUtc()
+        .toIso8601String();
+    await _signInAs(tester, backend, admin: true);
+
+    await tester.tap(find.text('Scan QR'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enter code manually'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'qr-1');
+    await tester.tap(find.text('Check in'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ErrorBanner), findsOneWidget);
+    expect(find.text('Customer is already checked in'), findsOneWidget);
+    expect(find.text('Enter code manually'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Admin slot locks, delete confirmation, and all bookings list', (
     WidgetTester tester,
   ) async {
@@ -487,6 +602,190 @@ void main() {
     expect(find.textContaining('@example.com'), findsWidgets);
     expect(find.text('Confirmed'), findsWidgets);
     expect(find.text('Cancelled'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Admin marks bookings completed/no-show and opens history', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final backend = FakeBackend();
+    backend.bookings.first['status'] = 'CHECKED_IN';
+    backend.bookings.first['checkedInAt'] = DateTime.now()
+        .toUtc()
+        .toIso8601String();
+    await _signInAs(tester, backend, admin: true);
+
+    await tester.ensureVisible(find.text('View all bookings'));
+    await tester.tap(find.text('View all bookings'));
+    await tester.pumpAndSettle();
+
+    final checkedInCard = find.ancestor(
+      of: find.text('Checked In'),
+      matching: find.byType(Card),
+    );
+    expect(
+      find.descendant(of: checkedInCard, matching: find.text('Mark Completed')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: checkedInCard, matching: find.text('Mark No-Show')),
+      findsNothing,
+    );
+
+    final completeButton = find.descendant(
+      of: checkedInCard,
+      matching: find.widgetWithText(OutlinedButton, 'Mark Completed'),
+    );
+    await tester.ensureVisible(completeButton);
+    await tester.pumpAndSettle();
+    await tester.tap(completeButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Mark as completed?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Mark Completed'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Booking marked completed.'), findsOneWidget);
+    expect(backend.bookings.first['status'], 'COMPLETED');
+
+    final nehaCard = find.ancestor(
+      of: find.text('Neha Verma'),
+      matching: find.byType(Card),
+    );
+    expect(
+      find.descendant(of: nehaCard, matching: find.text('Mark No-Show')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: nehaCard, matching: find.text('Mark Completed')),
+      findsOneWidget,
+    );
+
+    final noShowButton = find.descendant(
+      of: nehaCard,
+      matching: find.widgetWithText(OutlinedButton, 'Mark No-Show'),
+    );
+    await tester.ensureVisible(noShowButton);
+    await tester.pumpAndSettle();
+    await tester.tap(noShowButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Mark as no-show?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Mark No-Show'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Booking marked no-show.'), findsOneWidget);
+    expect(backend.bookings[2]['status'], 'NO_SHOW');
+    expect(
+      find.descendant(of: nehaCard, matching: find.text('No Show')),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(find.text('Neha Verma'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Neha Verma'));
+    await tester.pumpAndSettle();
+    expect(find.text('Attendance history'), findsOneWidget);
+    expect(find.text('Recent bookings'), findsOneWidget);
+    expect(find.text('NORMAL'), findsOneWidget);
+    expect(
+      backend.requests.any((r) => r.contains('/api/admin/customers/3/history')),
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Admin analytics renders KPIs, charts, watchlist, and history', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final backend = FakeBackend();
+    final now = DateTime.now().toUtc();
+    String at(int minutesAgo) =>
+        now.subtract(Duration(minutes: minutesAgo)).toIso8601String();
+    for (final item in [
+      (10, 1, 30),
+      (11, 1, 20),
+      (12, 3, 15),
+      (13, 3, 10),
+      (14, 3, 5),
+    ]) {
+      backend.bookings.add({
+        'id': item.$1,
+        'userId': item.$2,
+        'slotId': 1,
+        'status': 'NO_SHOW',
+        'qrToken': 'qr-${item.$1}',
+        'noShowAt': at(item.$3),
+        'createdAt': at(item.$3),
+      });
+    }
+    backend.bookings.add({
+      'id': 15,
+      'userId': 1,
+      'slotId': 3,
+      'status': 'COMPLETED',
+      'qrToken': 'qr-15',
+      'completedAt': at(50),
+      'createdAt': at(60),
+    });
+
+    await _signInAs(tester, backend, admin: true);
+    await tester.ensureVisible(find.text('Analytics'));
+    await tester.tap(find.text('Analytics'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Analytics'), findsOneWidget);
+    expect(find.text('Total Appointments'), findsOneWidget);
+    expect(find.text('Attendance Rate'), findsOneWidget);
+    expect(find.text('11.1%'), findsOneWidget);
+    expect(find.text('No-Show Rate'), findsOneWidget);
+    expect(find.text('55.6%'), findsOneWidget);
+    expect(find.text('Status breakdown'), findsOneWidget);
+    expect(find.byType(PieChart), findsOneWidget);
+    expect(find.text('Popular times'), findsOneWidget);
+    expect(find.byType(BarChart), findsOneWidget);
+    expect(find.text('09:00'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('No-show watchlist'));
+    await tester.pumpAndSettle();
+    expect(find.text('No-show watchlist'), findsOneWidget);
+    expect(find.text('Neha Verma'), findsOneWidget);
+    expect(find.text('Aarav Sharma'), findsOneWidget);
+    expect(find.text('3 no-shows of 4 bookings'), findsOneWidget);
+    expect(find.text('2 no-shows of 5 bookings'), findsOneWidget);
+
+    final flaggedBadge = tester.widget<StatusBadge>(
+      find.ancestor(
+        of: find.text('FLAGGED'),
+        matching: find.byType(StatusBadge),
+      ),
+    );
+    expect(flaggedBadge.tone, StatusTone.cancelled);
+    final warningBadge = tester.widget<StatusBadge>(
+      find.ancestor(
+        of: find.text('WARNING'),
+        matching: find.byType(StatusBadge),
+      ),
+    );
+    expect(warningBadge.tone, StatusTone.confirmed);
+
+    await tester.tap(find.text('Neha Verma'));
+    await tester.pumpAndSettle();
+    expect(find.text('Attendance history'), findsOneWidget);
+    expect(find.text('Recent bookings'), findsOneWidget);
+    expect(find.text('No-shows'), findsOneWidget);
+    expect(find.text('09:00 – 10:00'), findsWidgets);
+    expect(find.text('No Show'), findsWidgets);
+    expect(
+      backend.requests.any((r) => r.contains('/api/admin/customers/3/history')),
+      isTrue,
+    );
     expect(tester.takeException(), isNull);
   });
 }

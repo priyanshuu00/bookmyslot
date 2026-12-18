@@ -5,6 +5,7 @@ import '../models/booking_model.dart';
 import '../providers/booking_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
+import '../widgets/customer_history_sheet.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/state_views.dart';
@@ -20,6 +21,7 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
   bool _loading = true;
   String? _error;
   List<Booking> _bookings = [];
+  final Set<int> _updatingIds = {};
   int _requestId = 0;
 
   @override
@@ -51,6 +53,70 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
         _loading = false;
       });
     }
+  }
+
+  Future<void> _updateStatus(Booking booking, BookingStatus status) async {
+    final isComplete = status == BookingStatus.completed;
+    final customer = booking.user?.name ?? 'this customer';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(isComplete ? 'Mark as completed?' : 'Mark as no-show?'),
+        content: Text(
+          isComplete
+              ? 'Mark the appointment for $customer as completed?'
+              : 'Record a no-show for $customer? This will appear in their attendance history.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(isComplete ? 'Mark Completed' : 'Mark No-Show'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _updatingIds.add(booking.id);
+      _error = null;
+    });
+    try {
+      final updated = await context.read<BookingProvider>().updateBookingStatus(
+        booking.id,
+        status.apiValue,
+      );
+      if (!mounted) return;
+      setState(() {
+        _updatingIds.remove(booking.id);
+        final index = _bookings.indexWhere((item) => item.id == updated.id);
+        if (index != -1) _bookings[index] = updated;
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              isComplete
+                  ? 'Booking marked completed.'
+                  : 'Booking marked no-show.',
+            ),
+          ),
+        );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _updatingIds.remove(booking.id);
+        _error = error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Future<void> _openCustomerHistory(Booking booking) {
+    return showCustomerHistorySheet(context, userId: booking.userId);
   }
 
   @override
@@ -115,7 +181,17 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
                   for (final booking in _bookings)
                     Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                      child: _AdminBookingCard(booking: booking),
+                      child: _AdminBookingCard(
+                        booking: booking,
+                        busy: _updatingIds.contains(booking.id),
+                        onMarkCompleted: () =>
+                            _updateStatus(booking, BookingStatus.completed),
+                        onMarkNoShow: () =>
+                            _updateStatus(booking, BookingStatus.noShow),
+                        onOpenCustomer: booking.user == null
+                            ? null
+                            : () => _openCustomerHistory(booking),
+                      ),
                     ),
                 ],
               ),
@@ -128,15 +204,27 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
 }
 
 class _AdminBookingCard extends StatelessWidget {
-  const _AdminBookingCard({required this.booking});
+  const _AdminBookingCard({
+    required this.booking,
+    required this.busy,
+    required this.onMarkCompleted,
+    required this.onMarkNoShow,
+    this.onOpenCustomer,
+  });
 
   final Booking booking;
+  final bool busy;
+  final VoidCallback onMarkCompleted;
+  final VoidCallback onMarkNoShow;
+  final VoidCallback? onOpenCustomer;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
     final slot = booking.slot;
     final user = booking.user;
+    final userName = user?.name ?? 'Unknown user';
 
     return Card(
       child: Padding(
@@ -151,12 +239,42 @@ class _AdminBookingCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        user?.name ?? 'Unknown user',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.titleMedium,
-                      ),
+                      if (onOpenCustomer == null)
+                        Text(
+                          userName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.titleMedium,
+                        )
+                      else
+                        InkWell(
+                          onTap: busy ? null : onOpenCustomer,
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    userName,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.titleMedium?.copyWith(
+                                      color: scheme.primary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.history,
+                                  size: 16,
+                                  color: scheme.primary,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       if (user != null) ...[
                         const SizedBox(height: AppSpacing.sm),
                         Text(
@@ -164,9 +282,7 @@ class _AdminBookingCard extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: textTheme.bodyMedium?.copyWith(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -184,7 +300,7 @@ class _AdminBookingCard extends StatelessWidget {
               Text(
                 'Slot details unavailable',
                 style: textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: scheme.onSurfaceVariant,
                 ),
               )
             else ...[
@@ -196,8 +312,29 @@ class _AdminBookingCard extends StatelessWidget {
               Text(
                 formatSlotDate(slot.date),
                 style: textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: scheme.onSurfaceVariant,
                 ),
+              ),
+            ],
+            if (booking.status == BookingStatus.checkedIn) ...[
+              const SizedBox(height: AppSpacing.md),
+              OutlinedButton.icon(
+                onPressed: busy ? null : onMarkCompleted,
+                icon: const Icon(Icons.task_alt),
+                label: const Text('Mark Completed'),
+              ),
+            ] else if (booking.status == BookingStatus.confirmed) ...[
+              const SizedBox(height: AppSpacing.md),
+              OutlinedButton.icon(
+                onPressed: busy ? null : onMarkNoShow,
+                icon: const Icon(Icons.person_off_outlined),
+                label: const Text('Mark No-Show'),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              OutlinedButton.icon(
+                onPressed: busy ? null : onMarkCompleted,
+                icon: const Icon(Icons.task_alt),
+                label: const Text('Mark Completed'),
               ),
             ],
           ],

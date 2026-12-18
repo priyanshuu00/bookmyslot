@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/analytics_model.dart';
 import '../models/booking_model.dart';
 import '../models/slot_model.dart';
 import '../theme/app_theme.dart';
@@ -45,10 +46,45 @@ class StatusBadge extends StatelessWidget {
         tone: StatusTone.confirmed,
         icon: Icons.check_circle_outline,
       ),
+      BookingStatus.checkedIn => const StatusBadge(
+        label: 'Checked In',
+        tone: StatusTone.checkedIn,
+        icon: Icons.how_to_reg_outlined,
+      ),
+      BookingStatus.completed => const StatusBadge(
+        label: 'Completed',
+        tone: StatusTone.completed,
+        icon: Icons.task_alt,
+      ),
       BookingStatus.cancelled => const StatusBadge(
         label: 'Cancelled',
         tone: StatusTone.cancelled,
         icon: Icons.cancel_outlined,
+      ),
+      BookingStatus.noShow => const StatusBadge(
+        label: 'No Show',
+        tone: StatusTone.noShow,
+        icon: Icons.person_off_outlined,
+      ),
+    };
+  }
+
+  factory StatusBadge.attendance(AttendanceFlag flag) {
+    return switch (flag) {
+      AttendanceFlag.normal => const StatusBadge(
+        label: 'NORMAL',
+        tone: StatusTone.available,
+        icon: Icons.check_circle_outline,
+      ),
+      AttendanceFlag.warning => const StatusBadge(
+        label: 'WARNING',
+        tone: StatusTone.confirmed,
+        icon: Icons.warning_amber_rounded,
+      ),
+      AttendanceFlag.flagged => const StatusBadge(
+        label: 'FLAGGED',
+        tone: StatusTone.cancelled,
+        icon: Icons.flag_outlined,
       ),
     };
   }
