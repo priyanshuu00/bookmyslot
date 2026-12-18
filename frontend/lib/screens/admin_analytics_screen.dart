@@ -1,4 +1,5 @@
 import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -7,6 +8,7 @@ import '../providers/booking_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/customer_history_sheet.dart';
 import '../widgets/error_banner.dart';
+import '../widgets/skeleton_box.dart';
 import '../widgets/state_views.dart';
 import '../widgets/status_badge.dart';
 
@@ -68,8 +70,39 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
     );
   }
 
+  Widget _buildSkeleton() {
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.xl,
+      ),
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _KpiSkeletonGrid(),
+                SizedBox(height: AppSpacing.md),
+                _ChartSkeletonCard(height: 160),
+                SizedBox(height: AppSpacing.md),
+                _ChartSkeletonCard(height: 150),
+                SizedBox(height: AppSpacing.md),
+                _ChartSkeletonCard(height: 120),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildBody(BuildContext context) {
-    if (_loading) return const LoadingView(message: 'Loading analytics…');
+    if (_loading) return _buildSkeleton();
     if (_error != null && _analytics == null) {
       return ErrorView(message: _error!, onRetry: _load);
     }
@@ -154,14 +187,90 @@ class _KpiGrid extends StatelessWidget {
           spacing: spacing,
           runSpacing: spacing,
           children: [
-            for (final item in items)
+            for (var i = 0; i < items.length; i++)
               SizedBox(
                 width: width,
-                child: _KpiCard(label: item.$1, value: item.$2),
+                child: _KpiCard(label: items[i].$1, value: items[i].$2)
+                    .animate(delay: (i * 35).ms)
+                    .fadeIn(duration: 240.ms, curve: Curves.easeOut)
+                    .slideY(
+                      begin: 0.06,
+                      end: 0,
+                      duration: 240.ms,
+                      curve: Curves.easeOutCubic,
+                    ),
               ),
           ],
         );
       },
+    );
+  }
+}
+
+class _KpiSkeletonGrid extends StatelessWidget {
+  const _KpiSkeletonGrid();
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const spacing = AppSpacing.sm;
+        final columns = constraints.maxWidth >= 480 ? 3 : 2;
+        final width =
+            (constraints.maxWidth - spacing * (columns - 1)) / columns;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (var i = 0; i < 6; i++)
+              SizedBox(width: width, child: const _KpiSkeletonCard()),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _KpiSkeletonCard extends StatelessWidget {
+  const _KpiSkeletonCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Card(
+      child: Padding(
+        padding: EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SkeletonBox(width: 84, height: 14),
+            SizedBox(height: AppSpacing.sm),
+            SkeletonBox(width: 56, height: 24),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ChartSkeletonCard extends StatelessWidget {
+  const _ChartSkeletonCard({required this.height});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SkeletonBox(width: 130, height: 18),
+            const SizedBox(height: AppSpacing.md),
+            SkeletonBox(width: double.infinity, height: height),
+          ],
+        ),
+      ),
     );
   }
 }

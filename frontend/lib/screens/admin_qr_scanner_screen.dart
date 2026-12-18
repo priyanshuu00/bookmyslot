@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
@@ -67,6 +68,7 @@ class _AdminQrScannerScreenState extends State<AdminQrScannerScreen> {
       final booking = await context.read<BookingProvider>().checkInByQr(
         qrToken,
       );
+      HapticFeedback.lightImpact();
       if (!mounted) return;
       setState(() => _confirmationOpen = true);
       await _showConfirmation(booking);
@@ -188,10 +190,7 @@ class _AdminQrScannerScreenState extends State<AdminQrScannerScreen> {
                       ),
                     )
                   else
-                    MobileScanner(
-                      controller: _controller,
-                      onDetect: _onDetect,
-                    ),
+                    MobileScanner(controller: _controller, onDetect: _onDetect),
                   IgnorePointer(
                     child: Center(
                       child: Container(
@@ -199,15 +198,16 @@ class _AdminQrScannerScreenState extends State<AdminQrScannerScreen> {
                         height: 240,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(AppRadius.lg),
+                          // White frame stays visible over any camera feed.
                           border: Border.all(color: Colors.white, width: 3),
                         ),
                       ),
                     ),
                   ),
                   if (_processing && !_confirmationOpen)
-                    const ColoredBox(
-                      color: Color(0x66000000),
-                      child: Center(child: CircularProgressIndicator()),
+                    ColoredBox(
+                      color: scheme.scrim.withValues(alpha: 0.4),
+                      child: const Center(child: CircularProgressIndicator()),
                     ),
                 ],
               ),

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/slot_model.dart';
@@ -19,6 +20,7 @@ class RecommendedSlotCard extends StatelessWidget {
   final VoidCallback? onReturn;
 
   Future<void> _open(BuildContext context) async {
+    HapticFeedback.lightImpact();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => BookingConfirmationScreen(slot: recommendation.slot),

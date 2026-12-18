@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +7,7 @@ import '../providers/slot_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
 import '../widgets/recommended_slot_card.dart';
+import '../widgets/skeleton_box.dart';
 import '../widgets/slot_card.dart';
 import '../widgets/state_views.dart';
 import 'booking_confirmation_screen.dart';
@@ -77,6 +79,7 @@ class _AvailableSlotsScreenState extends State<AvailableSlotsScreen> {
   }
 
   Future<void> _openConfirmation(Slot slot) async {
+    HapticFeedback.lightImpact();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => BookingConfirmationScreen(slot: slot),
@@ -94,11 +97,45 @@ class _AvailableSlotsScreenState extends State<AvailableSlotsScreen> {
     );
   }
 
+  Widget _buildSkeleton() {
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.xl,
+      ),
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SkeletonBox(width: 170, height: 24),
+                const SizedBox(height: AppSpacing.md),
+                const SkeletonBox(width: double.infinity, height: 112),
+                const SizedBox(height: AppSpacing.lg),
+                const SkeletonBox(width: 120, height: 16),
+                const SizedBox(height: AppSpacing.md),
+                for (var i = 0; i < 4; i++) ...[
+                  if (i > 0) const SizedBox(height: AppSpacing.sm),
+                  const _SlotSkeletonCard(),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildBody(TextTheme textTheme) {
     final slotProvider = context.watch<SlotProvider>();
     final recommendations = slotProvider.recommendations;
     final preferredTimeBucket = slotProvider.preferredTimeBucket;
-    if (_loading) return const LoadingView(message: 'Loading available slots…');
+    if (_loading) return _buildSkeleton();
     if (_error != null) {
       return ErrorView(message: _error!, onRetry: _loadSlots);
     }
@@ -229,6 +266,36 @@ class _AvailableSlotsScreenState extends State<AvailableSlotsScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SlotSkeletonCard extends StatelessWidget {
+  const _SlotSkeletonCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Card(
+      child: Padding(
+        padding: EdgeInsets.all(AppSpacing.md),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SkeletonBox(width: 130, height: 18),
+                  SizedBox(height: AppSpacing.sm),
+                  SkeletonBox(width: 100, height: 14),
+                ],
+              ),
+            ),
+            SizedBox(width: AppSpacing.md),
+            SkeletonBox(width: 78, height: 24, borderRadius: AppRadius.pill),
+          ],
+        ),
       ),
     );
   }

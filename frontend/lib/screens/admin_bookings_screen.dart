@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -89,6 +90,7 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
         booking.id,
         status.apiValue,
       );
+      HapticFeedback.lightImpact();
       if (!mounted) return;
       setState(() {
         _updatingIds.remove(booking.id);
@@ -250,8 +252,11 @@ class _AdminBookingCard extends StatelessWidget {
                         InkWell(
                           onTap: busy ? null : onOpenCustomer,
                           borderRadius: BorderRadius.circular(AppRadius.sm),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [

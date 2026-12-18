@@ -1,3 +1,4 @@
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -62,6 +63,109 @@ class _QrTicketScreenState extends State<QrTicketScreen> {
     final scheme = Theme.of(context).colorScheme;
     final booking = widget.booking;
     final slot = booking.slot;
+    final ticketCard = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Booking reference',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                StatusBadge.booking(booking.status),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text('#${booking.id}', style: textTheme.headlineMedium),
+            const SizedBox(height: AppSpacing.md),
+            const Divider(),
+            const SizedBox(height: AppSpacing.md),
+            if (slot == null)
+              Text(
+                'Slot details unavailable',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              )
+            else ...[
+              _DetailRow(
+                icon: Icons.calendar_today_outlined,
+                label: formatSlotDate(slot.date),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              _DetailRow(
+                icon: Icons.schedule_outlined,
+                label: formatTimeRange(slot.startTime, slot.endTime),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            if (_loading)
+              const SizedBox(
+                height: 252,
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_error != null) ...[
+              ErrorBanner(message: _error!),
+              const SizedBox(height: AppSpacing.sm),
+              OutlinedButton.icon(
+                onPressed: _loadQr,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Try again'),
+              ),
+            ] else
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final qrSize = constraints.maxWidth >= 252
+                      ? 220.0
+                      : constraints.maxWidth - AppSpacing.md * 2;
+                  return Center(
+                    // Always white so camera scanners read it in dark mode.
+                    child: Container(
+                      key: const ValueKey('qr-code-card'),
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                      child: QrImageView(
+                        data: _qrToken!,
+                        version: QrVersions.auto,
+                        size: qrSize,
+                        backgroundColor: Colors.white,
+                        eyeStyle: const QrEyeStyle(
+                          eyeShape: QrEyeShape.square,
+                          color: Colors.black,
+                        ),
+                        dataModuleStyle: const QrDataModuleStyle(
+                          dataModuleShape: QrDataModuleShape.square,
+                          color: Colors.black,
+                        ),
+                        semanticsLabel: 'QR code for booking #${booking.id}',
+                      ),
+                    ),
+                  );
+                },
+              ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'Show this QR code at the counter for check-in.',
+              textAlign: TextAlign.center,
+              style: textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
 
     return Scaffold(
       appBar: AppBar(title: const Text('QR Ticket')),
@@ -77,110 +181,15 @@ class _QrTicketScreenState extends State<QrTicketScreen> {
             Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Booking reference',
-                                style: textTheme.bodyMedium?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                            StatusBadge.booking(booking.status),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Text(
-                          '#${booking.id}',
-                          style: textTheme.headlineMedium,
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        const Divider(),
-                        const SizedBox(height: AppSpacing.md),
-                        if (slot == null)
-                          Text(
-                            'Slot details unavailable',
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          )
-                        else ...[
-                          _DetailRow(
-                            icon: Icons.calendar_today_outlined,
-                            label: formatSlotDate(slot.date),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          _DetailRow(
-                            icon: Icons.schedule_outlined,
-                            label: formatTimeRange(
-                              slot.startTime,
-                              slot.endTime,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: AppSpacing.lg),
-                        if (_loading)
-                          const SizedBox(
-                            height: 252,
-                            child: Center(child: CircularProgressIndicator()),
-                          )
-                        else if (_error != null) ...[
-                          ErrorBanner(message: _error!),
-                          const SizedBox(height: AppSpacing.sm),
-                          OutlinedButton.icon(
-                            onPressed: _loadQr,
-                            icon: const Icon(Icons.refresh),
-                            label: const Text('Try again'),
-                          ),
-                        ] else
-                          Center(
-                            // Always white so camera scanners read it in dark mode.
-                            child: Container(
-                              key: const ValueKey('qr-code-card'),
-                              padding: const EdgeInsets.all(AppSpacing.md),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.md,
-                                ),
-                              ),
-                              child: QrImageView(
-                                data: _qrToken!,
-                                version: QrVersions.auto,
-                                size: 220,
-                                backgroundColor: Colors.white,
-                                eyeStyle: const QrEyeStyle(
-                                  eyeShape: QrEyeShape.square,
-                                  color: Colors.black,
-                                ),
-                                dataModuleStyle: const QrDataModuleStyle(
-                                  dataModuleShape: QrDataModuleShape.square,
-                                  color: Colors.black,
-                                ),
-                                semanticsLabel:
-                                    'QR code for booking #${booking.id}',
-                              ),
-                            ),
-                          ),
-                        const SizedBox(height: AppSpacing.md),
-                        Text(
-                          'Show this QR code at the counter for check-in.',
-                          textAlign: TextAlign.center,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+                child: ticketCard
+                    .animate()
+                    .fadeIn(duration: 260.ms, curve: Curves.easeOut)
+                    .slideY(
+                      begin: 0.05,
+                      end: 0,
+                      duration: 260.ms,
+                      curve: Curves.easeOutCubic,
                     ),
-                  ),
-                ),
               ),
             ),
           ],

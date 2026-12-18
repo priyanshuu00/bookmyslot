@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -33,6 +34,7 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
     });
     try {
       await bookingProvider.createBooking(slotId: widget.slot.id);
+      HapticFeedback.lightImpact();
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       final navigator = Navigator.of(context);

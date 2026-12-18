@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -7,6 +8,7 @@ import '../providers/booking_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
 import '../widgets/error_banner.dart';
+import '../widgets/skeleton_box.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/state_views.dart';
 import 'available_slots_screen.dart';
@@ -84,6 +86,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
   }
 
   Future<void> _openQrTicket(Booking booking) async {
+    HapticFeedback.lightImpact();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => QrTicketScreen(booking: booking)),
     );
@@ -152,8 +155,38 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     );
   }
 
+  Widget _buildSkeleton() {
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.xl,
+      ),
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SkeletonBox(width: double.infinity, height: 48),
+                const SizedBox(height: AppSpacing.lg),
+                for (var i = 0; i < 3; i++) ...[
+                  if (i > 0) const SizedBox(height: AppSpacing.sm),
+                  const _BookingSkeletonCard(),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildBody(TextTheme textTheme) {
-    if (_loading) return const LoadingView(message: 'Loading your bookings…');
+    if (_loading) return _buildSkeleton();
     if (_error != null && _upcoming.isEmpty && _history.isEmpty) {
       return ErrorView(message: _error!, onRetry: _loadBookings);
     }
@@ -238,6 +271,47 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _BookingSkeletonCard extends StatelessWidget {
+  const _BookingSkeletonCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Card(
+      child: Padding(
+        padding: EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SkeletonBox(width: 130, height: 18),
+                      SizedBox(height: AppSpacing.sm),
+                      SkeletonBox(width: 100, height: 14),
+                    ],
+                  ),
+                ),
+                SizedBox(width: AppSpacing.md),
+                SkeletonBox(
+                  width: 78,
+                  height: 24,
+                  borderRadius: AppRadius.pill,
+                ),
+              ],
+            ),
+            SizedBox(height: AppSpacing.md),
+            SkeletonBox(width: double.infinity, height: 48),
+          ],
+        ),
       ),
     );
   }

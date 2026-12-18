@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -10,6 +12,7 @@ import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/recommended_slot_card.dart';
+import '../widgets/skeleton_box.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/theme_mode_button.dart';
 import 'available_slots_screen.dart';
@@ -93,6 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openQrTicket(Booking booking) async {
+    HapticFeedback.lightImpact();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => QrTicketScreen(booking: booking)),
     );
@@ -218,9 +222,17 @@ class _HomeScreenState extends State<HomeScreen> {
               for (var i = 0; i < recommendations.length; i++) ...[
                 if (i > 0) const SizedBox(width: AppSpacing.sm),
                 RecommendedSlotCard(
-                  recommendation: recommendations[i],
-                  onReturn: _loadRecommendations,
-                ),
+                      recommendation: recommendations[i],
+                      onReturn: _loadRecommendations,
+                    )
+                    .animate(delay: (i * 45).ms)
+                    .fadeIn(duration: 240.ms, curve: Curves.easeOut)
+                    .slideY(
+                      begin: 0.08,
+                      end: 0,
+                      duration: 240.ms,
+                      curve: Curves.easeOutCubic,
+                    ),
               ],
             ],
           ),
@@ -233,16 +245,17 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_loading) {
       return const Card(
         child: Padding(
-          padding: EdgeInsets.all(AppSpacing.md),
-          child: Row(
+          padding: EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-              SizedBox(width: AppSpacing.md),
-              Expanded(child: Text('Checking your upcoming appointments…')),
+              SkeletonBox(width: 120, height: 16),
+              SizedBox(height: AppSpacing.md),
+              SkeletonBox(width: 190, height: 28),
+              SizedBox(height: AppSpacing.sm),
+              SkeletonBox(width: 140, height: 16),
+              SizedBox(height: AppSpacing.lg),
+              SkeletonBox(width: double.infinity, height: 48),
             ],
           ),
         ),
@@ -268,75 +281,94 @@ class _HomeScreenState extends State<HomeScreen> {
     final slot = booking?.slot;
     if (booking == null || slot == null) {
       return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('No upcoming appointments', style: textTheme.titleMedium),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                'Book an available slot and your next confirmed appointment will show up here.',
-                style: textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'No upcoming appointments',
+                    style: textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'Book an available slot and your next confirmed appointment will show up here.',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
-      );
+            ),
+          )
+          .animate()
+          .fadeIn(duration: 260.ms, curve: Curves.easeOut)
+          .slideY(
+            begin: 0.06,
+            end: 0,
+            duration: 260.ms,
+            curve: Curves.easeOutCubic,
+          );
     }
 
     return Card(
-      color: scheme.primaryContainer,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        side: BorderSide(color: scheme.primary.withValues(alpha: 0.25)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+          color: scheme.primaryContainer,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            side: BorderSide(color: scheme.primary.withValues(alpha: 0.25)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text(
-                    'Next appointment',
-                    style: textTheme.titleMedium?.copyWith(
-                      color: scheme.onPrimaryContainer,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Next appointment',
+                        style: textTheme.titleMedium?.copyWith(
+                          color: scheme.onPrimaryContainer,
+                        ),
+                      ),
                     ),
+                    const SizedBox(width: AppSpacing.sm),
+                    StatusBadge.booking(booking.status),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  formatTimeRange(slot.startTime, slot.endTime),
+                  style: textTheme.headlineMedium?.copyWith(
+                    color: scheme.onPrimaryContainer,
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                StatusBadge.booking(booking.status),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  formatSlotDate(slot.date),
+                  style: textTheme.bodyLarge?.copyWith(
+                    color: scheme.onPrimaryContainer,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                OutlinedButton.icon(
+                  onPressed: () => _openQrTicket(booking),
+                  icon: const Icon(Icons.qr_code_2),
+                  label: const Text('Show QR Ticket'),
+                ),
               ],
             ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              formatTimeRange(slot.startTime, slot.endTime),
-              style: textTheme.headlineMedium?.copyWith(
-                color: scheme.onPrimaryContainer,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              formatSlotDate(slot.date),
-              style: textTheme.bodyLarge?.copyWith(
-                color: scheme.onPrimaryContainer,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            OutlinedButton.icon(
-              onPressed: () => _openQrTicket(booking),
-              icon: const Icon(Icons.qr_code_2),
-              label: const Text('Show QR Ticket'),
-            ),
-          ],
-        ),
-      ),
-    );
+          ),
+        )
+        .animate()
+        .fadeIn(duration: 260.ms, curve: Curves.easeOut)
+        .slideY(
+          begin: 0.06,
+          end: 0,
+          duration: 260.ms,
+          curve: Curves.easeOutCubic,
+        );
   }
 }
 
