@@ -121,6 +121,7 @@ class FakeBackend implements HttpClientAdapter {
         'date': tomorrow,
         'startTime': '09:00',
         'endTime': '10:00',
+        'mode': 'IN_PERSON',
         'status': 'AVAILABLE',
       },
       {
@@ -129,6 +130,7 @@ class FakeBackend implements HttpClientAdapter {
         'date': tomorrow,
         'startTime': '11:00',
         'endTime': '12:00',
+        'mode': 'IN_PERSON',
         'status': 'BOOKED',
       },
       {
@@ -137,6 +139,7 @@ class FakeBackend implements HttpClientAdapter {
         'date': tomorrow,
         'startTime': '14:00',
         'endTime': '15:00',
+        'mode': 'IN_PERSON',
         'status': 'AVAILABLE',
       },
       {
@@ -145,6 +148,7 @@ class FakeBackend implements HttpClientAdapter {
         'date': dayAfter,
         'startTime': '16:00',
         'endTime': '17:00',
+        'mode': 'IN_PERSON',
         'status': 'BOOKED',
       },
     ]);
@@ -182,6 +186,8 @@ class FakeBackend implements HttpClientAdapter {
   final List<Map<String, dynamic>> slots = [];
   final List<Map<String, dynamic>> bookings = [];
   final Map<String, int> tokens = {};
+  final Map<int, String> meetingUrls = {};
+  final Map<int, ({DateTime unlockAt, DateTime expiresAt})> meetingWindows = {};
   final Map<String, String> otpCodes = {};
   final Map<String, String> resetCodes = {};
   final List<String> requests = [];
@@ -204,6 +210,88 @@ class FakeBackend implements HttpClientAdapter {
     'CANCELLED': 'cancelled',
     'NO_SHOW': 'noShows',
   };
+
+  /// Overrides the default 5-minute meeting window for deterministic tests.
+  void setMeetingWindow(
+    int bookingId, {
+    required DateTime unlockAt,
+    required DateTime expiresAt,
+  }) {
+    meetingWindows[bookingId] = (unlockAt: unlockAt, expiresAt: expiresAt);
+  }
+
+  String _meetingUrlFor(int bookingId) => meetingUrls.putIfAbsent(
+    bookingId,
+    () => 'https://meet.jit.si/BookMySlot-test-$bookingId',
+  );
+
+  ({DateTime unlockAt, DateTime expiresAt}) _defaultMeetingWindow(
+    Map<String, dynamic> slot,
+  ) {
+    const offset = Duration(minutes: 330);
+    final date = slot['date'] as String;
+    final start = DateTime.parse('${date}T${slot['startTime']}:00.000Z')
+        .subtract(offset);
+    final end = DateTime.parse('${date}T${slot['endTime']}:00.000Z')
+        .subtract(offset);
+    return (
+      unlockAt: start.subtract(const Duration(minutes: 5)),
+      expiresAt: end.add(const Duration(minutes: 15)),
+    );
+  }
+
+  bool _canAccessMeeting(
+    Map<String, dynamic> booking,
+    Map<String, dynamic> slot,
+    Map<String, dynamic> user,
+  ) {
+    if (booking['userId'] == user['id']) return true;
+    if (user['role'] != 'ADMIN') return false;
+    final org = organizations
+        .where((organization) => organization['ownerId'] == user['id'])
+        .firstOrNull;
+    return org != null && org['id'] == slot['organizationId'];
+  }
+
+  ResponseBody _meetingResponse(
+    Map<String, dynamic> booking,
+    Map<String, dynamic> slot,
+  ) {
+    final now = DateTime.now().toUtc();
+    final window = meetingWindows[booking['id']] ?? _defaultMeetingWindow(slot);
+    final unlockAt = window.unlockAt.toUtc();
+    final expiresAt = window.expiresAt.toUtc();
+    if (now.isBefore(unlockAt)) {
+      return _json(200, {
+        'unlocked': false,
+        'status': 'LOCKED',
+        'unlockAt': unlockAt.toIso8601String(),
+        'unlocksInSeconds': (unlockAt.difference(now).inMilliseconds / 1000)
+            .ceil(),
+        'meetingUrl': null,
+        'message': 'Meeting link unlocks 5 minutes before the appointment.',
+      });
+    }
+    if (now.isAfter(expiresAt)) {
+      return _json(200, {
+        'unlocked': false,
+        'status': 'EXPIRED',
+        'unlockAt': unlockAt.toIso8601String(),
+        'expiresAt': expiresAt.toIso8601String(),
+        'unlocksInSeconds': 0,
+        'meetingUrl': null,
+        'message': 'This online session window has ended.',
+      });
+    }
+    return _json(200, {
+      'unlocked': true,
+      'status': 'UNLOCKED',
+      'unlockAt': unlockAt.toIso8601String(),
+      'expiresAt': expiresAt.toIso8601String(),
+      'unlocksInSeconds': 0,
+      'meetingUrl': _meetingUrlFor(booking['id'] as int),
+    });
+  }
 
   static double _percent(int part, int total) =>
       total == 0 ? 0 : (part / total * 10000).round() / 100;
@@ -356,6 +444,7 @@ class FakeBackend implements HttpClientAdapter {
     final user = users.where((u) => u['id'] == booking['userId']).firstOrNull;
     return {
       ...booking,
+      'isOnline': slot?['mode'] == 'ONLINE',
       'slot': slot == null ? null : _slotJson(slot),
       if (includeUser && user != null) 'user': _publicUser(user),
     };
@@ -876,6 +965,7 @@ class FakeBackend implements HttpClientAdapter {
       final date = body['date'] as String? ?? '';
       final startTime = body['startTime'] as String? ?? '';
       final endTime = body['endTime'] as String? ?? '';
+      final mode = body['mode'] as String? ?? 'IN_PERSON';
       final errors = <Map<String, String>>[];
       if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)) {
         errors.add({'path': 'date', 'message': 'Date must be YYYY-MM-DD'});
@@ -885,6 +975,12 @@ class FakeBackend implements HttpClientAdapter {
       }
       if (!RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(endTime)) {
         errors.add({'path': 'endTime', 'message': 'Time must be HH:MM'});
+      }
+      if (!const ['IN_PERSON', 'ONLINE'].contains(mode)) {
+        errors.add({
+          'path': 'mode',
+          'message': 'Invalid option: expected one of "IN_PERSON"|"ONLINE"',
+        });
       }
       if (errors.isNotEmpty) return _validationError(errors);
       if (endTime.compareTo(startTime) <= 0) {
@@ -896,6 +992,7 @@ class FakeBackend implements HttpClientAdapter {
         'date': date,
         'startTime': startTime,
         'endTime': endTime,
+        'mode': mode,
         'status': 'AVAILABLE',
       };
       slots.add(slot);
@@ -915,6 +1012,8 @@ class FakeBackend implements HttpClientAdapter {
       final startTime =
           body['startTime'] as String? ?? slot['startTime'] as String;
       final endTime = body['endTime'] as String? ?? slot['endTime'] as String;
+      final mode =
+          body['mode'] as String? ?? slot['mode'] as String? ?? 'IN_PERSON';
       final errors = <Map<String, String>>[];
       if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)) {
         errors.add({'path': 'date', 'message': 'Date must be YYYY-MM-DD'});
@@ -925,6 +1024,12 @@ class FakeBackend implements HttpClientAdapter {
       if (!RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(endTime)) {
         errors.add({'path': 'endTime', 'message': 'Time must be HH:MM'});
       }
+      if (!const ['IN_PERSON', 'ONLINE'].contains(mode)) {
+        errors.add({
+          'path': 'mode',
+          'message': 'Invalid option: expected one of "IN_PERSON"|"ONLINE"',
+        });
+      }
       if (errors.isNotEmpty) return _validationError(errors);
       if (endTime.compareTo(startTime) <= 0) {
         return _error(400, 'endTime must be after startTime');
@@ -932,6 +1037,7 @@ class FakeBackend implements HttpClientAdapter {
       slot['date'] = date;
       slot['startTime'] = startTime;
       slot['endTime'] = endTime;
+      slot['mode'] = mode;
       return _json(200, _slotJson(slot));
     }
 
@@ -1015,7 +1121,67 @@ class FakeBackend implements HttpClientAdapter {
         'createdAt': DateTime.now().toUtc().toIso8601String(),
       };
       bookings.add(booking);
+      if (slot['mode'] == 'ONLINE') _meetingUrlFor(id);
       return _json(201, _bookingJson(booking));
+    }
+
+    if (path.startsWith('/api/bookings/') &&
+        path.endsWith('/meeting') &&
+        method == 'GET') {
+      final segments = path.split('/');
+      final id = int.tryParse(segments[segments.length - 2]);
+      if (id == null || id <= 0) return _error(400, 'Invalid booking id');
+      final booking = bookings.where((b) => b['id'] == id).firstOrNull;
+      if (booking == null) return _error(404, 'Booking not found');
+      final slot = slots.where((s) => s['id'] == booking['slotId']).firstOrNull;
+      if (slot == null) return _error(404, 'Slot not found');
+      if (!_canAccessMeeting(booking, slot, user)) {
+        return _error(403, 'You do not have access to this meeting');
+      }
+      if (slot['mode'] != 'ONLINE') {
+        return _error(400, 'This booking is not an online session');
+      }
+      if (!const ['CONFIRMED', 'CHECKED_IN'].contains(booking['status'])) {
+        return _error(400, 'This booking is no longer active');
+      }
+      return _meetingResponse(booking, slot);
+    }
+
+    if (path.startsWith('/api/bookings/') &&
+        path.endsWith('/join') &&
+        method == 'POST') {
+      final segments = path.split('/');
+      final id = int.tryParse(segments[segments.length - 2]);
+      if (id == null || id <= 0) return _error(400, 'Invalid booking id');
+      final booking = bookings.where((b) => b['id'] == id).firstOrNull;
+      if (booking == null) return _error(404, 'Booking not found');
+      final slot = slots.where((s) => s['id'] == booking['slotId']).firstOrNull;
+      if (slot == null) return _error(404, 'Slot not found');
+      if (!_canAccessMeeting(booking, slot, user)) {
+        return _error(403, 'You do not have access to this meeting');
+      }
+      if (slot['mode'] != 'ONLINE') {
+        return _error(400, 'This booking is not an online session');
+      }
+      if (!const ['CONFIRMED', 'CHECKED_IN'].contains(booking['status'])) {
+        return _error(400, 'This booking is no longer active');
+      }
+      final now = DateTime.now().toUtc();
+      final window = meetingWindows[id] ?? _defaultMeetingWindow(slot);
+      if (now.isBefore(window.unlockAt) || now.isAfter(window.expiresAt)) {
+        return _error(403, 'Meeting link is not available right now');
+      }
+      var bookingStatus = booking['status'] as String;
+      if (booking['userId'] == user['id'] && booking['status'] == 'CONFIRMED') {
+        booking['status'] = 'CHECKED_IN';
+        booking['checkedInAt'] = now.toIso8601String();
+        bookingStatus = 'CHECKED_IN';
+      }
+      return _json(200, {
+        'unlocked': true,
+        'meetingUrl': _meetingUrlFor(id),
+        'bookingStatus': bookingStatus,
+      });
     }
 
     if (path.startsWith('/api/bookings/') &&

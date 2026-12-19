@@ -12,6 +12,40 @@ const checkInSchema = z.object({
 
 const newQrToken = () => crypto.randomBytes(32).toString('hex');
 
+const newMeetingUrl = () => `https://meet.jit.si/BookMySlot-${crypto.randomBytes(16).toString('hex')}`;
+
+const timezoneOffsetMinutes = () => {
+  const value = Number(process.env.APP_TIMEZONE_OFFSET_MINUTES ?? 330);
+  return Number.isFinite(value) ? value : 330;
+};
+
+// slot.date is a date-only value and startTime/endTime are local HH:MM strings
+const slotWindow = (slot) => {
+  const offsetMs = timezoneOffsetMinutes() * 60 * 1000;
+  const day = slot.date.toISOString().slice(0, 10);
+  const startUtc = new Date(Date.parse(`${day}T${slot.startTime}:00.000Z`) - offsetMs);
+  const endUtc = new Date(Date.parse(`${day}T${slot.endTime}:00.000Z`) - offsetMs);
+  return {
+    unlockAt: new Date(startUtc.getTime() - 5 * 60 * 1000),
+    expiresAt: new Date(endUtc.getTime() + 15 * 60 * 1000),
+  };
+};
+
+// meetingUrl only leaves the server through the time-gated meeting/join endpoints
+const publicBooking = ({ meetingUrl, ...booking }) => ({
+  ...booking,
+  isOnline: booking.slot.mode === 'ONLINE',
+});
+
+const canAccessMeeting = async (booking, req) => {
+  if (booking.userId === req.user.userId) return true;
+  if (req.user.role !== 'ADMIN') return false;
+  const organization = await prisma.organization.findUnique({
+    where: { ownerId: req.user.userId },
+  });
+  return !!organization && organization.id === booking.slot.organizationId;
+};
+
 const userSelect = { select: { id: true, name: true, email: true } };
 const organizationSelect = { select: { id: true, name: true, category: true, city: true, address: true } };
 const slotInclude = { include: { organization: organizationSelect } };
@@ -49,12 +83,18 @@ exports.createBooking = async (req, res) => {
 
       await tx.appointmentSlot.update({ where: { id: slotId }, data: { status: 'BOOKED' } });
       return tx.booking.create({
-        data: { userId: req.user.userId, slotId, status: 'CONFIRMED', qrToken: newQrToken() },
+        data: {
+          userId: req.user.userId,
+          slotId,
+          status: 'CONFIRMED',
+          qrToken: newQrToken(),
+          meetingUrl: slot.mode === 'ONLINE' ? newMeetingUrl() : null,
+        },
         include: { slot: true },
       });
     });
 
-    res.status(201).json(booking);
+    res.status(201).json(publicBooking(booking));
   } catch (err) {
     if (err.status) return res.status(err.status).json({ message: err.message });
     if (err.code === 'P2002') {
@@ -116,7 +156,7 @@ exports.myBookings = async (req, res) => {
       include: { slot: slotInclude },
       orderBy: { createdAt: 'desc' },
     });
-    res.status(200).json(bookings);
+    res.status(200).json(bookings.map(publicBooking));
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
   }
@@ -232,7 +272,116 @@ exports.listBookings = async (req, res) => {
       },
       orderBy: { createdAt: 'desc' },
     });
-    res.status(200).json(bookings);
+    res.status(200).json(bookings.map(publicBooking));
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+exports.getBookingMeeting = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ message: 'Invalid booking id' });
+  }
+
+  try {
+    const booking = await prisma.booking.findUnique({
+      where: { id },
+      include: { slot: true },
+    });
+    if (!booking) return res.status(404).json({ message: 'Booking not found' });
+    if (!(await canAccessMeeting(booking, req))) {
+      return res.status(403).json({ message: 'You do not have access to this meeting' });
+    }
+    if (booking.slot.mode !== 'ONLINE') {
+      return res.status(400).json({ message: 'This booking is not an online session' });
+    }
+    if (!['CONFIRMED', 'CHECKED_IN'].includes(booking.status)) {
+      return res.status(400).json({ message: 'This booking is no longer active' });
+    }
+
+    const now = Date.now();
+    const { unlockAt, expiresAt } = slotWindow(booking.slot);
+
+    if (now < unlockAt.getTime()) {
+      return res.status(200).json({
+        unlocked: false,
+        status: 'LOCKED',
+        unlockAt,
+        unlocksInSeconds: Math.ceil((unlockAt.getTime() - now) / 1000),
+        meetingUrl: null,
+        message: 'Meeting link unlocks 5 minutes before the appointment.',
+      });
+    }
+
+    if (now > expiresAt.getTime()) {
+      return res.status(200).json({
+        unlocked: false,
+        status: 'EXPIRED',
+        unlockAt,
+        expiresAt,
+        unlocksInSeconds: 0,
+        meetingUrl: null,
+        message: 'This online session window has ended.',
+      });
+    }
+
+    res.status(200).json({
+      unlocked: true,
+      status: 'UNLOCKED',
+      unlockAt,
+      expiresAt,
+      unlocksInSeconds: 0,
+      meetingUrl: booking.meetingUrl,
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+exports.joinBookingMeeting = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ message: 'Invalid booking id' });
+  }
+
+  try {
+    const booking = await prisma.booking.findUnique({
+      where: { id },
+      include: { slot: true },
+    });
+    if (!booking) return res.status(404).json({ message: 'Booking not found' });
+    if (!(await canAccessMeeting(booking, req))) {
+      return res.status(403).json({ message: 'You do not have access to this meeting' });
+    }
+    if (booking.slot.mode !== 'ONLINE') {
+      return res.status(400).json({ message: 'This booking is not an online session' });
+    }
+    if (!['CONFIRMED', 'CHECKED_IN'].includes(booking.status)) {
+      return res.status(400).json({ message: 'This booking is no longer active' });
+    }
+
+    const now = Date.now();
+    const { unlockAt, expiresAt } = slotWindow(booking.slot);
+    if (now < unlockAt.getTime() || now > expiresAt.getTime()) {
+      return res.status(403).json({ message: 'Meeting link is not available right now' });
+    }
+
+    let bookingStatus = booking.status;
+    if (booking.userId === req.user.userId && booking.status === 'CONFIRMED') {
+      await prisma.booking.updateMany({
+        where: { id, status: 'CONFIRMED' },
+        data: { status: 'CHECKED_IN', checkedInAt: new Date() },
+      });
+      const updated = await prisma.booking.findUnique({ where: { id }, select: { status: true } });
+      bookingStatus = updated.status;
+    }
+
+    res.status(200).json({
+      unlocked: true,
+      meetingUrl: booking.meetingUrl,
+      bookingStatus,
+    });
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
   }

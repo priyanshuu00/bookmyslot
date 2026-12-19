@@ -14,11 +14,13 @@ import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/recommended_slot_card.dart';
+import '../widgets/session_mode_badge.dart';
 import '../widgets/skeleton_box.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/theme_mode_button.dart';
 import 'available_slots_screen.dart';
 import 'booking_history_screen.dart';
+import 'meeting_access_screen.dart';
 import 'organization_detail_screen.dart';
 import 'qr_ticket_screen.dart';
 import 'register_business_screen.dart';
@@ -143,6 +145,17 @@ class _HomeScreenState extends State<HomeScreen> {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => QrTicketScreen(booking: booking)),
     );
+  }
+
+  Future<void> _openMeeting(Booking booking) async {
+    HapticFeedback.lightImpact();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MeetingAccessScreen(booking: booking),
+      ),
+    );
+    if (!mounted) return;
+    await _loadNextBooking(showSpinner: false);
   }
 
   Future<void> _openOrganization(OrganizationModel organization) async {
@@ -630,16 +643,25 @@ class _HomeScreenState extends State<HomeScreen> {
                     color: scheme.onPrimaryContainer,
                   ),
                 ),
+                const SizedBox(height: AppSpacing.sm),
+                SessionModeBadge(isOnline: slot.isOnline),
                 const SizedBox(height: AppSpacing.md),
                 Wrap(
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.sm,
                   children: [
-                    OutlinedButton.icon(
-                      onPressed: () => _openQrTicket(booking),
-                      icon: const Icon(Icons.qr_code_2),
-                      label: const Text('Show QR Ticket'),
-                    ),
+                    if (slot.isOnline)
+                      OutlinedButton.icon(
+                        onPressed: () => _openMeeting(booking),
+                        icon: const Icon(Icons.videocam_outlined),
+                        label: const Text('Online Session'),
+                      )
+                    else
+                      OutlinedButton.icon(
+                        onPressed: () => _openQrTicket(booking),
+                        icon: const Icon(Icons.qr_code_2),
+                        label: const Text('Show QR Ticket'),
+                      ),
                     OutlinedButton.icon(
                       onPressed: onOpenBookings,
                       icon: const Icon(Icons.receipt_long_outlined),

@@ -8,10 +8,12 @@ import '../providers/booking_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
 import '../widgets/error_banner.dart';
+import '../widgets/session_mode_badge.dart';
 import '../widgets/skeleton_box.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/state_views.dart';
 import 'available_slots_screen.dart';
+import 'meeting_access_screen.dart';
 import 'qr_ticket_screen.dart';
 
 enum _BookingTab { upcoming, history }
@@ -85,11 +87,38 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     await _loadBookings();
   }
 
+  bool _canOpenBooking(Booking booking) {
+    final slot = booking.slot;
+    if (slot == null || slot.date.compareTo(todayIsoDate()) < 0) return false;
+    if (!slot.isOnline) return booking.status == BookingStatus.confirmed;
+    return booking.status == BookingStatus.confirmed ||
+        booking.status == BookingStatus.checkedIn;
+  }
+
   Future<void> _openQrTicket(Booking booking) async {
     HapticFeedback.lightImpact();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => QrTicketScreen(booking: booking)),
     );
+  }
+
+  Future<void> _openMeeting(Booking booking) async {
+    HapticFeedback.lightImpact();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MeetingAccessScreen(booking: booking),
+      ),
+    );
+    if (!mounted) return;
+    await _loadBookings(showSpinner: false);
+  }
+
+  Future<void> _openBookingAction(Booking booking) async {
+    if (booking.slot?.isOnline ?? false) {
+      await _openMeeting(booking);
+    } else {
+      await _openQrTicket(booking);
+    }
   }
 
   Future<void> _confirmCancel(Booking booking) async {
@@ -258,8 +287,8 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                           booking: booking,
                           isCancelling: _cancellingId == booking.id,
                           isBusy: isCancelling,
-                          onShowQr: _isUpcoming(booking)
-                              ? () => _openQrTicket(booking)
+                          onOpenBooking: _canOpenBooking(booking)
+                              ? () => _openBookingAction(booking)
                               : null,
                           onCancel: _isUpcoming(booking)
                               ? () => _confirmCancel(booking)
@@ -322,14 +351,14 @@ class _BookingCard extends StatelessWidget {
     required this.booking,
     required this.isCancelling,
     required this.isBusy,
-    required this.onShowQr,
+    required this.onOpenBooking,
     required this.onCancel,
   });
 
   final Booking booking;
   final bool isCancelling;
   final bool isBusy;
-  final VoidCallback? onShowQr;
+  final VoidCallback? onOpenBooking;
   final VoidCallback? onCancel;
 
   @override
@@ -372,6 +401,8 @@ class _BookingCard extends StatelessWidget {
                                     .onSurfaceVariant,
                               ),
                             ),
+                            const SizedBox(height: AppSpacing.sm),
+                            SessionModeBadge(isOnline: slot.isOnline),
                             if (slot.organization != null &&
                                 slot.organization!.name.isNotEmpty) ...[
                               const SizedBox(height: AppSpacing.sm),
@@ -423,12 +454,20 @@ class _BookingCard extends StatelessWidget {
                 StatusBadge.booking(booking.status),
               ],
             ),
-            if (onShowQr != null) ...[
+            if (onOpenBooking != null) ...[
               const SizedBox(height: AppSpacing.md),
               OutlinedButton.icon(
-                onPressed: isBusy ? null : onShowQr,
-                icon: const Icon(Icons.qr_code_2),
-                label: const Text('Show QR Ticket'),
+                onPressed: isBusy ? null : onOpenBooking,
+                icon: Icon(
+                  (slot?.isOnline ?? false)
+                      ? Icons.videocam_outlined
+                      : Icons.qr_code_2,
+                ),
+                label: Text(
+                  (slot?.isOnline ?? false)
+                      ? 'Online Session'
+                      : 'Show QR Ticket',
+                ),
               ),
             ],
             if (onCancel != null) ...[

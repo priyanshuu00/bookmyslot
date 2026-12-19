@@ -381,6 +381,108 @@ void main() {
       expect(slots.findById(created.id), isNull);
     });
 
+    test('admin creates and updates online slot modes', () async {
+      await auth.login('admin@bookmyslot.com', 'admin123');
+
+      final created = await slots.createSlot(
+        date: '2030-01-15',
+        startTime: '09:00',
+        endTime: '10:00',
+        mode: 'ONLINE',
+      );
+      expect(created.mode, 'ONLINE');
+      expect(created.isOnline, isTrue);
+
+      final updated = await slots.updateSlot(created.id, mode: 'IN_PERSON');
+      expect(updated.mode, 'IN_PERSON');
+      expect(updated.isOnline, isFalse);
+    });
+
+    test(
+      'meeting access is time-gated and join checks the customer in',
+      () async {
+        await auth.login('aarav@example.com', 'password123');
+        backend.slots.firstWhere((s) => s['id'] == 2)['mode'] = 'ONLINE';
+        final now = DateTime.now().toUtc();
+        backend.setMeetingWindow(
+          1,
+          unlockAt: now.add(const Duration(minutes: 2)),
+          expiresAt: now.add(const Duration(hours: 1)),
+        );
+
+        final locked = await bookings.fetchMeetingAccess(1);
+        expect(locked.unlocked, isFalse);
+        expect(locked.status, 'LOCKED');
+        expect(locked.meetingUrl, isNull);
+        expect(locked.unlocksInSeconds, greaterThan(0));
+        expect(locked.message, contains('unlocks'));
+
+        await expectLater(
+          bookings.joinMeeting(1),
+          throwsA(
+            isA<Exception>().having(
+              (e) => e.toString(),
+              'message',
+              contains('Meeting link is not available right now'),
+            ),
+          ),
+        );
+
+        backend.setMeetingWindow(
+          1,
+          unlockAt: now.subtract(const Duration(minutes: 1)),
+          expiresAt: now.add(const Duration(hours: 1)),
+        );
+        final unlocked = await bookings.fetchMeetingAccess(1);
+        expect(unlocked.unlocked, isTrue);
+        expect(unlocked.status, 'UNLOCKED');
+        expect(unlocked.unlocksInSeconds, 0);
+        expect(unlocked.meetingUrl, contains('meet.jit.si'));
+
+        await bookings.fetchMyBookings(filter: 'upcoming');
+        expect(
+          bookings.bookings.firstWhere((b) => b.id == 1).status,
+          BookingStatus.confirmed,
+        );
+        final url = await bookings.joinMeeting(1);
+        expect(url, unlocked.meetingUrl);
+        expect(
+          bookings.bookings.firstWhere((b) => b.id == 1).status,
+          BookingStatus.checkedIn,
+        );
+        expect(backend.bookings.first['status'], 'CHECKED_IN');
+
+        backend.setMeetingWindow(
+          1,
+          unlockAt: now.subtract(const Duration(hours: 2)),
+          expiresAt: now.subtract(const Duration(hours: 1)),
+        );
+        final expired = await bookings.fetchMeetingAccess(1);
+        expect(expired.unlocked, isFalse);
+        expect(expired.status, 'EXPIRED');
+        expect(expired.meetingUrl, isNull);
+      },
+    );
+
+    test('organization owner admin can access an online meeting', () async {
+      await auth.login('admin@bookmyslot.com', 'admin123');
+      backend.slots.firstWhere((s) => s['id'] == 2)['mode'] = 'ONLINE';
+      final now = DateTime.now().toUtc();
+      backend.setMeetingWindow(
+        1,
+        unlockAt: now.subtract(const Duration(minutes: 1)),
+        expiresAt: now.add(const Duration(hours: 1)),
+      );
+
+      final access = await bookings.fetchMeetingAccess(1);
+      expect(access.unlocked, isTrue);
+      expect(access.meetingUrl, contains('meet.jit.si'));
+
+      final url = await bookings.joinMeeting(1);
+      expect(url, access.meetingUrl);
+      expect(backend.bookings.first['status'], 'CONFIRMED');
+    });
+
     test(
       'admin can cancel any booking; users get 403 on admin routes',
       () async {

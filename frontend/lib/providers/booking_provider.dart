@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/analytics_model.dart';
 import '../models/booking_model.dart';
+import '../models/meeting_access_model.dart';
 import '../services/api_client.dart';
 import 'slot_provider.dart';
 
@@ -110,6 +111,39 @@ class BookingProvider extends ChangeNotifier {
       final response = await _api.dio.get('/api/bookings/$bookingId/qr');
       final data = Map<String, dynamic>.from(response.data as Map);
       return data['qrToken'] as String?;
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    }
+  }
+
+  /// GET `/api/bookings/:id/meeting`
+  Future<MeetingAccessModel> fetchMeetingAccess(int bookingId) async {
+    try {
+      final response = await _api.dio.get('/api/bookings/$bookingId/meeting');
+      return MeetingAccessModel.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+      );
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    }
+  }
+
+  /// POST `/api/bookings/:id/join`
+  Future<String?> joinMeeting(int bookingId) async {
+    try {
+      final response = await _api.dio.post('/api/bookings/$bookingId/join');
+      final data = Map<String, dynamic>.from(response.data as Map);
+      final status = data['bookingStatus'] as String?;
+      if (status != null) {
+        final index = _bookings.indexWhere((item) => item.id == bookingId);
+        if (index != -1) {
+          _bookings[index] = _bookings[index].copyWith(
+            status: BookingStatus.fromApi(status),
+          );
+        }
+        notifyListeners();
+      }
+      return data['meetingUrl'] as String?;
     } on DioException catch (error) {
       throw Exception(_api.errorMessage(error));
     }

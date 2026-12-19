@@ -9,5 +9,7 @@ router.get('/', authenticate, requireAdmin, requireOrganization, bookingControll
 router.post('/', authenticate, bookingController.createBooking);
 router.patch('/:id/cancel', authenticate, bookingController.cancelBooking);
 router.get('/:id/qr', authenticate, bookingController.getBookingQr);
+router.get('/:id/meeting', authenticate, bookingController.getBookingMeeting);
+router.post('/:id/join', authenticate, bookingController.joinBookingMeeting);
 
 module.exports = router;

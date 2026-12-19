@@ -27,6 +27,7 @@ class Slot {
     required this.startTime,
     required this.endTime,
     required this.status,
+    this.mode = 'IN_PERSON',
     this.hasBookings = false,
     this.organizationId,
     this.organization,
@@ -45,6 +46,11 @@ class Slot {
 
   final SlotStatus status;
 
+  /// `IN_PERSON` or `ONLINE`.
+  final String mode;
+
+  bool get isOnline => mode == 'ONLINE';
+
   /// True when any booking (confirmed or cancelled) references this slot.
   /// The backend refuses to delete slots with existing bookings.
   final bool hasBookings;
@@ -58,6 +64,7 @@ class Slot {
     String? startTime,
     String? endTime,
     SlotStatus? status,
+    String? mode,
     bool? hasBookings,
     int? organizationId,
     OrganizationModel? organization,
@@ -68,6 +75,7 @@ class Slot {
       startTime: startTime ?? this.startTime,
       endTime: endTime ?? this.endTime,
       status: status ?? this.status,
+      mode: mode ?? this.mode,
       hasBookings: hasBookings ?? this.hasBookings,
       organizationId: organizationId ?? this.organizationId,
       organization: organization ?? this.organization,
@@ -86,6 +94,7 @@ class Slot {
       startTime: _firstFive(json['startTime'] as String),
       endTime: _firstFive(json['endTime'] as String),
       status: SlotStatus.fromApi(json['status'] as String? ?? 'AVAILABLE'),
+      mode: json['mode'] as String? ?? 'IN_PERSON',
       hasBookings: json['hasBookings'] as bool? ?? false,
       organizationId:
           (json['organizationId'] as num?)?.toInt() ?? organization?.id,
@@ -100,6 +109,7 @@ class Slot {
       'startTime': startTime,
       'endTime': endTime,
       'status': status.apiValue,
+      'mode': mode,
       'hasBookings': hasBookings,
       if (organizationId != null) 'organizationId': organizationId,
       if (organization != null) 'organization': organization!.toJson(),

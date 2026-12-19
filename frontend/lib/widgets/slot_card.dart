@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/slot_model.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
+import 'session_mode_badge.dart';
 import 'status_badge.dart';
 
 /// Spacious outlined card showing a slot's time range, date, and status.
@@ -74,6 +75,8 @@ class SlotCard extends StatelessWidget {
                             ),
                           ],
                         ),
+                        const SizedBox(height: AppSpacing.sm),
+                        SessionModeBadge(isOnline: slot.isOnline),
                       ],
                     ),
                   ),

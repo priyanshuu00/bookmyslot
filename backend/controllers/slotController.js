@@ -8,12 +8,14 @@ const createSlotSchema = z.object({
   date: dateSchema,
   startTime: timeSchema,
   endTime: timeSchema,
+  mode: z.enum(['IN_PERSON', 'ONLINE']).default('IN_PERSON'),
 });
 
 const updateSlotSchema = z.object({
   date: dateSchema.optional(),
   startTime: timeSchema.optional(),
   endTime: timeSchema.optional(),
+  mode: z.enum(['IN_PERSON', 'ONLINE']).optional(),
 });
 
 const parseDate = (date) => new Date(`${date}T00:00:00.000Z`);
@@ -90,7 +92,7 @@ exports.createSlot = async (req, res) => {
   const parsed = createSlotSchema.safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed);
 
-  const { date, startTime, endTime } = parsed.data;
+  const { date, startTime, endTime, mode } = parsed.data;
   if (endTime <= startTime) {
     return res.status(400).json({ message: 'endTime must be after startTime' });
   }
@@ -101,6 +103,7 @@ exports.createSlot = async (req, res) => {
         date: parseDate(date),
         startTime,
         endTime,
+        mode,
         organizationId: req.organization.id,
       },
       include: { _count: { select: { bookings: true } } },
@@ -138,6 +141,7 @@ exports.updateSlot = async (req, res) => {
 
     const data = { startTime, endTime };
     if (parsed.data.date) data.date = parseDate(parsed.data.date);
+    if (parsed.data.mode) data.mode = parsed.data.mode;
 
     const updated = await prisma.appointmentSlot.update({
       where: { id },

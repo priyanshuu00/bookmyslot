@@ -8,8 +8,10 @@ import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
 import '../widgets/customer_history_sheet.dart';
 import '../widgets/error_banner.dart';
+import '../widgets/session_mode_badge.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/state_views.dart';
+import 'meeting_access_screen.dart';
 
 class AdminBookingsScreen extends StatefulWidget {
   const AdminBookingsScreen({super.key});
@@ -121,6 +123,17 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
     return showCustomerHistorySheet(context, userId: booking.userId);
   }
 
+  Future<void> _openMeeting(Booking booking) async {
+    HapticFeedback.lightImpact();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MeetingAccessScreen(booking: booking),
+      ),
+    );
+    if (!mounted) return;
+    await _loadBookings(showSpinner: false);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -193,6 +206,12 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
                         onOpenCustomer: booking.user == null
                             ? null
                             : () => _openCustomerHistory(booking),
+                        onJoinMeeting:
+                            booking.slot?.isOnline == true &&
+                                (booking.status == BookingStatus.confirmed ||
+                                    booking.status == BookingStatus.checkedIn)
+                            ? () => _openMeeting(booking)
+                            : null,
                       ),
                     ),
                 ],
@@ -212,6 +231,7 @@ class _AdminBookingCard extends StatelessWidget {
     required this.onMarkCompleted,
     required this.onMarkNoShow,
     this.onOpenCustomer,
+    this.onJoinMeeting,
   });
 
   final Booking booking;
@@ -219,6 +239,7 @@ class _AdminBookingCard extends StatelessWidget {
   final VoidCallback onMarkCompleted;
   final VoidCallback onMarkNoShow;
   final VoidCallback? onOpenCustomer;
+  final VoidCallback? onJoinMeeting;
 
   @override
   Widget build(BuildContext context) {
@@ -319,6 +340,16 @@ class _AdminBookingCard extends StatelessWidget {
                 style: textTheme.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              SessionModeBadge(isOnline: slot.isOnline),
+            ],
+            if (onJoinMeeting != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              FilledButton.tonalIcon(
+                onPressed: busy ? null : onJoinMeeting,
+                icon: const Icon(Icons.videocam_outlined),
+                label: const Text('Join Online Session'),
               ),
             ],
             if (booking.status == BookingStatus.checkedIn) ...[

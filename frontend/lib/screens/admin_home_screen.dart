@@ -1133,6 +1133,7 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
   late final TextEditingController _startController;
   late final TextEditingController _endController;
   late DateTime _selectedDate;
+  late String _mode;
   String? _error;
   bool _saving = false;
 
@@ -1151,6 +1152,7 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
       text: existing?.startTime ?? '09:00',
     );
     _endController = TextEditingController(text: existing?.endTime ?? '10:00');
+    _mode = existing?.mode ?? 'IN_PERSON';
   }
 
   @override
@@ -1246,6 +1248,7 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
     final date = formatIsoDate(_selectedDate);
     final startTime = _startController.text;
     final endTime = _endController.text;
+    final mode = _mode;
     setState(() {
       _saving = true;
       _error = null;
@@ -1257,6 +1260,7 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
           date: date,
           startTime: startTime,
           endTime: endTime,
+          mode: mode,
         );
       } else {
         saved = await provider.updateSlot(
@@ -1264,6 +1268,7 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
           date: date,
           startTime: startTime,
           endTime: endTime,
+          mode: mode,
         );
       }
       if (!mounted) return;
@@ -1423,6 +1428,29 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
                           ],
                         );
                       },
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text('Session Mode', style: labelStyle),
+                    const SizedBox(height: AppSpacing.sm),
+                    SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                          value: 'IN_PERSON',
+                          icon: Icon(Icons.location_on_outlined),
+                          label: Text('In-Person'),
+                        ),
+                        ButtonSegment(
+                          value: 'ONLINE',
+                          icon: Icon(Icons.videocam_outlined),
+                          label: Text('Online (Video)'),
+                        ),
+                      ],
+                      selected: {_mode},
+                      onSelectionChanged: _saving
+                          ? null
+                          : (selection) =>
+                                setState(() => _mode = selection.first),
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     Row(

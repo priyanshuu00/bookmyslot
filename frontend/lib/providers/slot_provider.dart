@@ -102,13 +102,19 @@ class SlotProvider extends ChangeNotifier {
     required String date,
     required String startTime,
     required String endTime,
+    String mode = 'IN_PERSON',
   }) async {
     _isLoading = true;
     notifyListeners();
     try {
       final response = await _api.dio.post(
         '/api/slots',
-        data: {'date': date, 'startTime': startTime, 'endTime': endTime},
+        data: {
+          'date': date,
+          'startTime': startTime,
+          'endTime': endTime,
+          'mode': mode,
+        },
       );
       final slot = _parseSlot(response.data);
       _slots.add(slot);
@@ -128,13 +134,19 @@ class SlotProvider extends ChangeNotifier {
     String? date,
     String? startTime,
     String? endTime,
+    String? mode,
   }) async {
     _isLoading = true;
     notifyListeners();
     try {
       final response = await _api.dio.patch(
         '/api/slots/$id',
-        data: {'date': ?date, 'startTime': ?startTime, 'endTime': ?endTime},
+        data: {
+          'date': ?date,
+          'startTime': ?startTime,
+          'endTime': ?endTime,
+          'mode': ?mode,
+        },
       );
       final updated = _parseSlot(response.data);
       final index = _slots.indexWhere((slot) => slot.id == id);

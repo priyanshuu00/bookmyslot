@@ -23,6 +23,11 @@ enum SlotStatus {
   BOOKED
 }
 
+enum SlotMode {
+  IN_PERSON
+  ONLINE
+}
+
 enum BookingStatus {
   CONFIRMED
   CHECKED_IN
@@ -90,6 +95,7 @@ model AppointmentSlot {
   startTime      String
   endTime        String
   status         SlotStatus   @default(AVAILABLE)
+  mode           SlotMode     @default(IN_PERSON)
   organizationId Int?
   createdAt      DateTime     @default(now())
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -104,6 +110,7 @@ model Booking {
   slotId      Int
   status      BookingStatus @default(CONFIRMED)
   qrToken     String?       @unique
+  meetingUrl  String?
   checkedInAt DateTime?
   completedAt DateTime?
   noShowAt    DateTime?

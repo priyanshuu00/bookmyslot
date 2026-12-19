@@ -8,6 +8,7 @@ import '../providers/slot_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
 import '../widgets/error_banner.dart';
+import '../widgets/session_mode_badge.dart';
 import '../widgets/status_badge.dart';
 import 'booking_history_screen.dart';
 
@@ -151,7 +152,14 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                                 ),
                             ],
                             const SizedBox(height: AppSpacing.md),
-                            StatusBadge.slot(slot.status),
+                            Wrap(
+                              spacing: AppSpacing.sm,
+                              runSpacing: AppSpacing.sm,
+                              children: [
+                                StatusBadge.slot(slot.status),
+                                SessionModeBadge(isOnline: slot.isOnline),
+                              ],
+                            ),
                           ],
                         ),
                       ),

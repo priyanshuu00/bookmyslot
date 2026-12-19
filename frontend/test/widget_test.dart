@@ -1,4 +1,5 @@
 import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
@@ -590,6 +591,162 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Show QR Ticket'), findsWidgets);
     expect(find.text('Cancel booking'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Admin creates an online video slot', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final backend = FakeBackend();
+    await _signInAs(tester, backend, admin: true);
+    await tester.tap(find.text('Create slot'));
+    await tester.pumpAndSettle();
+    expect(find.text('Session Mode'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Online (Video)'));
+    await tester.tap(find.text('Online (Video)'));
+    await tester.pumpAndSettle();
+
+    final submit = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.widgetWithText(FilledButton, 'Create slot'),
+    );
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+
+    expect(backend.slots.last['mode'], 'ONLINE');
+    expect(
+      backend.requests.any(
+        (r) => r.startsWith('POST') && r.contains('/api/slots'),
+      ),
+      isTrue,
+    );
+    await tester.scrollUntilVisible(
+      find.text('Online Video'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Online Video'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Online booking shows locked countdown then unlocks', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final backend = FakeBackend();
+    backend.slots.firstWhere((s) => s['id'] == 2)['mode'] = 'ONLINE';
+
+    // Simulate a failed external launch so the copy-link fallback shows.
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const methodChannel = MethodChannel('plugins.flutter.io/url_launcher');
+    messenger.setMockMethodCallHandler(methodChannel, (call) async => false);
+    const windowsChannel = BasicMessageChannel<Object?>(
+      'dev.flutter.pigeon.url_launcher_windows.UrlLauncherApi.launchUrl',
+      StandardMessageCodec(),
+    );
+    messenger.setMockDecodedMessageHandler<Object?>(
+      windowsChannel,
+      (_) async => <Object?>[false],
+    );
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(methodChannel, null);
+      messenger.setMockDecodedMessageHandler<Object?>(windowsChannel, null);
+    });
+
+    await _signInAs(tester, backend);
+    expect(find.text('Online Video'), findsOneWidget);
+    expect(find.text('Online Session'), findsOneWidget);
+    expect(find.text('Show QR Ticket'), findsNothing);
+
+    final now = DateTime.now().toUtc();
+    backend.setMeetingWindow(
+      1,
+      unlockAt: now.add(const Duration(seconds: 3)),
+      expiresAt: now.add(const Duration(hours: 1)),
+    );
+    await tester.ensureVisible(find.text('Online Session'));
+    await tester.tap(find.text('Online Session'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      find.text('Your private video link unlocks 5 minutes before the session'),
+      findsOneWidget,
+    );
+    expect(find.text('00:00:03'), findsOneWidget);
+    expect(find.text('Join Video Session'), findsNothing);
+
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('00:00:02'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('00:00:01'), findsOneWidget);
+
+    backend.setMeetingWindow(
+      1,
+      unlockAt: DateTime.now().toUtc().subtract(const Duration(minutes: 1)),
+      expiresAt: DateTime.now().toUtc().add(const Duration(hours: 1)),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Your video room is ready'), findsOneWidget);
+    expect(find.text('Join Video Session'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Join Video Session'));
+    await tester.pumpAndSettle();
+    expect(
+      backend.requests.any(
+        (r) => r.startsWith('POST') && r.contains('/api/bookings/1/join'),
+      ),
+      isTrue,
+    );
+    expect(find.byType(ErrorBanner), findsOneWidget);
+    expect(find.text('Copy video link'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Admin can join an online session from all bookings', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final backend = FakeBackend();
+    backend.slots.firstWhere((s) => s['id'] == 2)['mode'] = 'ONLINE';
+    final now = DateTime.now().toUtc();
+    backend.setMeetingWindow(
+      1,
+      unlockAt: now.subtract(const Duration(minutes: 1)),
+      expiresAt: now.add(const Duration(hours: 1)),
+    );
+
+    await _signInAs(tester, backend, admin: true);
+    await tester.ensureVisible(find.text('View all bookings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View all bookings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Online Video'), findsOneWidget);
+    expect(find.text('Join Online Session'), findsOneWidget);
+    await tester.ensureVisible(find.text('Join Online Session'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Join Online Session'));
+    await tester.pumpAndSettle();
+    expect(find.text('Join Video Session'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
