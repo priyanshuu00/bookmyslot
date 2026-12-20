@@ -420,6 +420,7 @@ class FakeBackend implements HttpClientAdapter {
       'email': user['email'],
       'role': user['role'],
       'createdAt': user['createdAt'],
+      'emailNotifications': user['emailNotifications'] ?? true,
       if (org != null) 'organization': _organizationSummary(org),
     };
   }
@@ -612,6 +613,17 @@ class FakeBackend implements HttpClientAdapter {
 
     if (path == '/api/auth/me' && method == 'GET') {
       return _json(200, _publicUser(user));
+    }
+
+    if (path == '/api/auth/preferences' && method == 'PATCH') {
+      final enabled = body['emailNotifications'];
+      if (enabled is! bool) {
+        return _validationError([
+          {'path': 'emailNotifications', 'message': 'Expected boolean'},
+        ]);
+      }
+      user['emailNotifications'] = enabled;
+      return _json(200, {'user': _publicUser(user)});
     }
 
     final isAdmin = user['role'] == 'ADMIN';

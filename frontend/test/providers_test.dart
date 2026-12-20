@@ -1,6 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:frontend/models/analytics_model.dart';
 import 'package:frontend/models/booking_model.dart';
@@ -9,9 +10,11 @@ import 'package:frontend/models/slot_model.dart';
 import 'package:frontend/models/user_model.dart';
 import 'package:frontend/providers/auth_provider.dart';
 import 'package:frontend/providers/booking_provider.dart';
+import 'package:frontend/providers/notification_provider.dart';
 import 'package:frontend/providers/organization_provider.dart';
 import 'package:frontend/providers/slot_provider.dart';
 import 'package:frontend/providers/theme_provider.dart';
+import 'package:frontend/services/notification_service.dart';
 
 import 'fake_backend.dart';
 
@@ -25,6 +28,7 @@ void main() {
 
     setUp(() {
       backend = FakeBackend();
+      SharedPreferences.setMockInitialValues({});
       final api = testApiClient(backend);
       auth = AuthProvider(api);
       slots = SlotProvider(api);
@@ -313,6 +317,82 @@ void main() {
 
       final history = await bookings.fetchMyBookings(filter: 'history');
       expect(history.any((b) => b.id == booking.id), isTrue);
+    });
+
+    test('booking schedules a local reminder and cancel clears it', () async {
+      await auth.login('aarav@example.com', 'password123');
+      final notifications = _RecordingNotificationService();
+      final preferences = NotificationProvider(
+        testApiClientKeepingStorage(backend),
+        auth,
+      );
+      await preferences.load();
+      final reminders = BookingProvider(
+        testApiClientKeepingStorage(backend),
+        slots,
+        notificationService: notifications,
+        notificationProvider: preferences,
+      );
+
+      final booking = await reminders.createBooking(slotId: 1);
+      expect(notifications.scheduled, hasLength(1));
+      expect(notifications.scheduled.single.booking.id, booking.id);
+      expect(notifications.scheduled.single.minutesBefore, 15);
+
+      await reminders.cancelBooking(booking.id);
+      expect(notifications.cancelled, [booking.id]);
+    });
+
+    test('local reminders disabled skips scheduling', () async {
+      await auth.login('aarav@example.com', 'password123');
+      final notifications = _RecordingNotificationService();
+      final preferences = NotificationProvider(
+        testApiClientKeepingStorage(backend),
+        auth,
+      );
+      await preferences.load();
+      await preferences.setLocalRemindersEnabled(false);
+      final reminders = BookingProvider(
+        testApiClientKeepingStorage(backend),
+        slots,
+        notificationService: notifications,
+        notificationProvider: preferences,
+      );
+
+      await reminders.createBooking(slotId: 1);
+      expect(notifications.scheduled, isEmpty);
+
+      final restored = NotificationProvider(
+        testApiClientKeepingStorage(backend),
+        auth,
+      );
+      await restored.load();
+      expect(restored.localRemindersEnabled, isFalse);
+    });
+
+    test('email notification preference syncs backend and auth user', () async {
+      final user = await auth.login('aarav@example.com', 'password123');
+      expect(user.emailNotifications, isTrue);
+      final preferences = NotificationProvider(
+        testApiClientKeepingStorage(backend),
+        auth,
+      );
+
+      await preferences.updateEmailNotifications(false);
+      expect(auth.user?.emailNotifications, isFalse);
+      expect(backend.users.first['emailNotifications'], isFalse);
+      expect(
+        backend.requests.any(
+          (r) => r.startsWith('PATCH') && r.contains('/api/auth/preferences'),
+        ),
+        isTrue,
+      );
+      final me = await testApiClientKeepingStorage(backend).dio
+          .get('/api/auth/me');
+      expect((me.data as Map)['emailNotifications'], isFalse);
+
+      await preferences.updateEmailNotifications(true);
+      expect(auth.user?.emailNotifications, isTrue);
     });
 
     test('slot validation and server errors surface clean messages', () async {
@@ -950,3 +1030,23 @@ void main() {
 /// storage (the storage is process-wide in tests until reset).
 Future<String?> slotsApiToken(FakeBackend backend) async =>
     testApiClientKeepingStorage(backend).readToken();
+
+class _RecordingNotificationService extends NotificationService {
+  _RecordingNotificationService() : super(enabled: false);
+
+  final List<({Booking booking, int minutesBefore})> scheduled = [];
+  final List<int> cancelled = [];
+
+  @override
+  Future<void> scheduleBookingReminder(
+    Booking booking, {
+    required int minutesBefore,
+  }) async {
+    scheduled.add((booking: booking, minutesBefore: minutesBefore));
+  }
+
+  @override
+  Future<void> cancelBookingReminder(int bookingId) async {
+    cancelled.add(bookingId);
+  }
+}

@@ -252,6 +252,12 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Replaces the signed-in user after a profile/preferences update.
+  void updateUser(User user) {
+    _user = user;
+    notifyListeners();
+  }
+
   /// Clears the saved token and signs the user out.
   Future<void> logout() async {
     _user = null;

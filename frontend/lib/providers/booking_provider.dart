@@ -5,14 +5,24 @@ import '../models/analytics_model.dart';
 import '../models/booking_model.dart';
 import '../models/meeting_access_model.dart';
 import '../services/api_client.dart';
+import '../services/notification_service.dart';
+import 'notification_provider.dart';
 import 'slot_provider.dart';
 
 /// Holds bookings and keeps [SlotProvider] in sync after changes.
 class BookingProvider extends ChangeNotifier {
-  BookingProvider(this._api, this._slots);
+  BookingProvider(
+    this._api,
+    this._slots, {
+    NotificationService? notificationService,
+    this.notificationProvider,
+  }) : _notificationService =
+           notificationService ?? NotificationService(enabled: false);
 
   final ApiClient _api;
   final SlotProvider _slots;
+  final NotificationService _notificationService;
+  final NotificationProvider? notificationProvider;
   final List<Booking> _bookings = [];
   bool _isLoading = false;
 
@@ -72,6 +82,7 @@ class BookingProvider extends ChangeNotifier {
       final booking = _parseBooking(response.data);
       _bookings.removeWhere((item) => item.id == booking.id);
       _bookings.insert(0, booking);
+      await _scheduleReminder(booking);
       await _refreshSlots();
       return booking;
     } on DioException catch (error) {
@@ -94,6 +105,11 @@ class BookingProvider extends ChangeNotifier {
         _bookings.insert(0, booking);
       } else {
         _bookings[index] = booking;
+      }
+      try {
+        await _notificationService.cancelBookingReminder(bookingId);
+      } catch (_) {
+        // Cancelling the reminder must never block the cancellation.
       }
       await _refreshSlots();
       return booking;
@@ -258,6 +274,19 @@ class BookingProvider extends ChangeNotifier {
       await _slots.fetchRecommendations();
     } catch (_) {
       // Recommendations stay stale until the next successful load.
+    }
+  }
+
+  Future<void> _scheduleReminder(Booking booking) async {
+    final preferences = notificationProvider;
+    if (preferences != null && !preferences.localRemindersEnabled) return;
+    try {
+      await _notificationService.scheduleBookingReminder(
+        booking,
+        minutesBefore: preferences?.reminderMinutesBefore ?? 15,
+      );
+    } catch (_) {
+      // Reminders are best-effort; the booking itself already succeeded.
     }
   }
 

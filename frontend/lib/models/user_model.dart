@@ -28,6 +28,7 @@ class User {
     required this.role,
     required this.createdAt,
     this.organization,
+    this.emailNotifications = true,
   });
 
   final int id;
@@ -36,6 +37,7 @@ class User {
   final UserRole role;
   final DateTime createdAt;
   final OrganizationModel? organization;
+  final bool emailNotifications;
 
   factory User.fromJson(Map<String, dynamic> json) {
     return User(
@@ -51,6 +53,7 @@ class User {
           : OrganizationModel.fromJson(
               Map<String, dynamic>.from(json['organization'] as Map),
             ),
+      emailNotifications: json['emailNotifications'] as bool? ?? true,
     );
   }
 
@@ -62,6 +65,7 @@ class User {
       'role': role.apiValue,
       'createdAt': createdAt.toIso8601String(),
       if (organization != null) 'organization': organization!.toJson(),
+      'emailNotifications': emailNotifications,
     };
   }
 }

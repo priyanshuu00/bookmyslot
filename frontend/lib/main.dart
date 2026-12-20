@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'models/user_model.dart';
 import 'providers/auth_provider.dart';
 import 'providers/booking_provider.dart';
+import 'providers/notification_provider.dart';
 import 'providers/organization_provider.dart';
 import 'providers/slot_provider.dart';
 import 'providers/theme_provider.dart';
@@ -11,22 +12,31 @@ import 'screens/admin_home_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'services/api_client.dart';
+import 'services/notification_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/state_views.dart';
 
-void main() {
-  runApp(const BookMySlotApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final notifications = NotificationService();
+  await notifications.init();
+  runApp(BookMySlotApp(notificationService: notifications));
 }
 
 class BookMySlotApp extends StatelessWidget {
-  const BookMySlotApp({super.key, this.apiClient});
+  const BookMySlotApp({super.key, this.apiClient, this.notificationService});
 
   /// Optional client injected by tests to run offline.
   final ApiClient? apiClient;
 
+  /// Optional notifications service injected by main.
+  final NotificationService? notificationService;
+
   @override
   Widget build(BuildContext context) {
     final client = apiClient ?? ApiClient();
+    final notifications =
+        notificationService ?? NotificationService(enabled: false);
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(
@@ -35,7 +45,16 @@ class BookMySlotApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => SlotProvider(client)),
         ChangeNotifierProvider(
           create: (context) =>
-              BookingProvider(client, context.read<SlotProvider>()),
+              NotificationProvider(client, context.read<AuthProvider>())
+                ..load(),
+        ),
+        ChangeNotifierProvider(
+          create: (context) => BookingProvider(
+            client,
+            context.read<SlotProvider>(),
+            notificationService: notifications,
+            notificationProvider: context.read<NotificationProvider>(),
+          ),
         ),
         ChangeNotifierProvider(
           create: (context) =>
