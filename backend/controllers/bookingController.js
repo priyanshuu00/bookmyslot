@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { z } = require('zod');
 const prisma = require('../db');
+const emailService = require('../utils/emailService');
 
 const createBookingSchema = z.object({
   slotId: z.number().int().positive(),
@@ -50,6 +51,56 @@ const userSelect = { select: { id: true, name: true, email: true } };
 const organizationSelect = { select: { id: true, name: true, category: true, city: true, address: true } };
 const slotInclude = { include: { organization: organizationSelect } };
 
+const notificationInclude = {
+  user: { select: { name: true, email: true, emailNotifications: true } },
+  slot: { include: { organization: { select: { name: true, address: true } } } },
+};
+
+const slotDateTime = (slot) => ({
+  date: slot.date.toISOString().slice(0, 10),
+  startTime: slot.startTime,
+  endTime: slot.endTime,
+});
+
+// Fire-and-forget: errors are logged, never thrown to the caller.
+exports.notifyBookingConfirmation = async (bookingId) => {
+  try {
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: notificationInclude,
+    });
+    if (!booking || booking.user.emailNotifications !== true) return;
+    await emailService.sendBookingConfirmationEmail({
+      to: booking.user.email,
+      name: booking.user.name,
+      organizationName: booking.slot.organization?.name,
+      address: booking.slot.organization?.address,
+      ...slotDateTime(booking.slot),
+      mode: booking.slot.mode,
+    });
+  } catch (err) {
+    console.error('Booking confirmation email failed:', err.message);
+  }
+};
+
+exports.notifyBookingCancellation = async (bookingId) => {
+  try {
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: notificationInclude,
+    });
+    if (!booking || booking.user.emailNotifications !== true) return;
+    await emailService.sendBookingCancellationEmail({
+      to: booking.user.email,
+      name: booking.user.name,
+      organizationName: booking.slot.organization?.name,
+      ...slotDateTime(booking.slot),
+    });
+  } catch (err) {
+    console.error('Booking cancellation email failed:', err.message);
+  }
+};
+
 const httpError = (status, message) => {
   const err = new Error(message);
   err.status = status;
@@ -94,6 +145,7 @@ exports.createBooking = async (req, res) => {
       });
     });
 
+    exports.notifyBookingConfirmation(booking.id);
     res.status(201).json(publicBooking(booking));
   } catch (err) {
     if (err.status) return res.status(err.status).json({ message: err.message });
@@ -132,6 +184,7 @@ exports.cancelBooking = async (req, res) => {
       });
     });
 
+    exports.notifyBookingCancellation(booking.id);
     res.status(200).json(booking);
   } catch (err) {
     if (err.status) return res.status(err.status).json({ message: err.message });

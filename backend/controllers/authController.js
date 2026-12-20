@@ -35,7 +35,18 @@ const resetPasswordSchema = z.object({
   newPassword: z.string().min(6),
 });
 
-const publicUser = { id: true, name: true, email: true, role: true, createdAt: true };
+const preferencesSchema = z.object({
+  emailNotifications: z.boolean(),
+});
+
+const publicUser = {
+  id: true,
+  name: true,
+  email: true,
+  role: true,
+  emailNotifications: true,
+  createdAt: true,
+};
 
 function signToken(user) {
   return jwt.sign({ userId: user.id, role: user.role }, process.env.JWT_SECRET, {
@@ -336,6 +347,22 @@ exports.getMe = async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
     res.status(200).json(user);
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+exports.updatePreferences = async (req, res) => {
+  const parsed = preferencesSchema.safeParse(req.body);
+  if (!parsed.success) return validationError(res, parsed);
+
+  try {
+    const user = await prisma.user.update({
+      where: { id: req.user.userId },
+      data: { emailNotifications: parsed.data.emailNotifications },
+      select: publicUser,
+    });
+    res.status(200).json({ message: 'Preferences updated', user });
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
   }

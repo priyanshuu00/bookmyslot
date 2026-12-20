@@ -57,6 +57,7 @@ model User {
   password        String
   role            Role      @default(USER)
   isEmailVerified Boolean   @default(false)
+  emailNotifications Boolean @default(true)
   createdAt       DateTime  @default(now())
   bookings        Booking[]
   organization    Organization?

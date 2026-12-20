@@ -11,12 +11,10 @@ const messages = {
   },
 };
 
-exports.sendOtpEmail = async (toEmail, otpCode, purpose = 'VERIFY_EMAIL') => {
+async function sendEmail({ to, name, subject, text }) {
   if (!process.env.BREVO_API_KEY) {
-    throw new Error('BREVO_API_KEY is missing. Add it to .env to send verification emails.');
+    throw new Error('BREVO_API_KEY is missing. Add it to .env to send emails.');
   }
-
-  const template = messages[purpose] || messages.VERIFY_EMAIL;
 
   const res = await fetch(BREVO_API_URL, {
     method: 'POST',
@@ -26,9 +24,9 @@ exports.sendOtpEmail = async (toEmail, otpCode, purpose = 'VERIFY_EMAIL') => {
     },
     body: JSON.stringify({
       sender: { name: 'BookMySlot', email: process.env.EMAIL_FROM },
-      to: [{ email: toEmail }],
-      subject: template.subject,
-      textContent: template.text(otpCode),
+      to: [{ email: to, ...(name ? { name } : {}) }],
+      subject,
+      textContent: text,
     }),
   });
 
@@ -36,4 +34,82 @@ exports.sendOtpEmail = async (toEmail, otpCode, purpose = 'VERIFY_EMAIL') => {
     const details = await res.text();
     throw new Error(`Brevo email send failed (${res.status}): ${details}`);
   }
+}
+
+exports.sendOtpEmail = async (toEmail, otpCode, purpose = 'VERIFY_EMAIL') => {
+  const template = messages[purpose] || messages.VERIFY_EMAIL;
+  await sendEmail({
+    to: toEmail,
+    subject: template.subject,
+    text: template.text(otpCode),
+  });
+};
+
+const greeting = (name) => (name ? `Hi ${name},` : 'Hi there,');
+
+exports.sendBookingConfirmationEmail = async ({
+  to,
+  name,
+  organizationName,
+  address,
+  date,
+  startTime,
+  endTime,
+  mode,
+}) => {
+  const business = organizationName || 'BookMySlot';
+  const modeDetails =
+    mode === 'ONLINE'
+      ? 'Online Video Session — your private meeting link unlocks 5 minutes before the appointment inside BookMySlot'
+      : `Address: ${address || 'See your booking in the app'}\nShow your QR ticket in the app`;
+
+  const text = [
+    greeting(name),
+    '',
+    `Your booking with ${business} is confirmed.`,
+    '',
+    `Date: ${date}`,
+    `Time: ${startTime} - ${endTime}`,
+    `Business: ${business}`,
+    '',
+    modeDetails,
+    '',
+    'BookMySlot',
+  ].join('\n');
+
+  await sendEmail({
+    to,
+    name,
+    subject: `Booking Confirmed — ${business} (${date} at ${startTime})`,
+    text,
+  });
+};
+
+exports.sendBookingCancellationEmail = async ({
+  to,
+  name,
+  organizationName,
+  date,
+  startTime,
+  endTime,
+}) => {
+  const business = organizationName || 'BookMySlot';
+  const text = [
+    greeting(name),
+    '',
+    `Your booking with ${business} has been cancelled and the slot has been released.`,
+    '',
+    `Date: ${date}`,
+    `Time: ${startTime} - ${endTime}`,
+    `Business: ${business}`,
+    '',
+    'BookMySlot',
+  ].join('\n');
+
+  await sendEmail({
+    to,
+    name,
+    subject: `Booking Cancelled — ${business} (${date} at ${startTime})`,
+    text,
+  });
 };

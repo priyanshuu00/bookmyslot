@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const prisma = require('../db');
+const { notifyBookingCancellation } = require('./bookingController');
 
 const envInt = (name, fallback) => {
   const value = Number.parseInt(process.env[name], 10);
@@ -91,6 +92,7 @@ exports.updateBookingStatus = async (req, res) => {
       return tx.booking.update({ where: { id }, data, include });
     });
 
+    if (status === 'CANCELLED') notifyBookingCancellation(id);
     res.status(200).json({ message: 'Booking status updated', booking });
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
