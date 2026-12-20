@@ -55,6 +55,19 @@ Future<void> _signInAs(
   );
 }
 
+Future<void> _openAdminTab(WidgetTester tester, String label) async {
+  final destination = find.descendant(
+    of: find.byWidgetPredicate(
+      (widget) => widget is NavigationBar || widget is NavigationRail,
+    ),
+    matching: find.text(label),
+  );
+  await tester.ensureVisible(destination);
+  await tester.pumpAndSettle();
+  await tester.tap(destination);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _fillBusinessForm(
   WidgetTester tester, {
   required String name,
@@ -261,10 +274,11 @@ void main() {
       await tester.tap(createButton);
       await tester.pumpAndSettle();
 
-      expect(find.text('Slot manager'), findsOneWidget);
-      expect(find.text('BookMySlot'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Dashboard'), findsOneWidget);
       expect(find.text('Brave Paws Vet Clinic'), findsOneWidget);
-      expect(find.text('Pune · 7 Koregaon Road'), findsOneWidget);
+      expect(find.text('CLINIC'), findsOneWidget);
+      expect(find.text('Create Slot'), findsOneWidget);
+      expect(find.text('Scan QR'), findsOneWidget);
       expect(
         find.text('Set up your organization to start managing slots'),
         findsNothing,
@@ -410,8 +424,11 @@ void main() {
     expect(find.text('Welcome back'), findsOneWidget);
 
     await _login(tester, 'admin@bookmyslot.com', 'admin123');
-    expect(find.text('Slot manager'), findsOneWidget);
-    expect(find.text('Sign out'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Dashboard'), findsOneWidget);
+    expect(find.text('Create Slot'), findsOneWidget);
+    await _openAdminTab(tester, 'Business');
+    expect(find.text('Sign Out'), findsOneWidget);
+    expect(find.text('admin@bookmyslot.com'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -603,7 +620,7 @@ void main() {
 
     final backend = FakeBackend();
     await _signInAs(tester, backend, admin: true);
-    await tester.tap(find.text('Create slot'));
+    await tester.tap(find.text('Create Slot'));
     await tester.pumpAndSettle();
     expect(find.text('Session Mode'), findsOneWidget);
 
@@ -626,6 +643,7 @@ void main() {
       ),
       isTrue,
     );
+    await _openAdminTab(tester, 'Slots');
     await tester.scrollUntilVisible(
       find.text('Online Video'),
       250,
@@ -735,10 +753,7 @@ void main() {
     );
 
     await _signInAs(tester, backend, admin: true);
-    await tester.ensureVisible(find.text('View all bookings'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('View all bookings'));
-    await tester.pumpAndSettle();
+    await _openAdminTab(tester, 'Bookings');
 
     expect(find.text('Online Video'), findsOneWidget);
     expect(find.text('Join Online Session'), findsOneWidget);
@@ -830,6 +845,7 @@ void main() {
 
     final backend = FakeBackend();
     await _signInAs(tester, backend, admin: true);
+    await _openAdminTab(tester, 'Slots');
     expect(find.text('Slot manager'), findsOneWidget);
 
     final bookedCard = find.ancestor(
@@ -870,7 +886,7 @@ void main() {
       isNull,
     );
 
-    await tester.tap(find.text('Create slot'));
+    await tester.tap(find.text('Create Slot'));
     await tester.pumpAndSettle();
     expect(
       find.text('Pick a date and 24-hour start and end times.'),
@@ -895,11 +911,8 @@ void main() {
     expect(find.text('Slot deleted.'), findsOneWidget);
     expect(find.text('09:00 – 10:00'), findsNothing);
 
-    await tester.ensureVisible(find.text('View all bookings'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('View all bookings'));
-    await tester.pumpAndSettle();
-    expect(find.text('All bookings'), findsOneWidget);
+    await _openAdminTab(tester, 'Bookings');
+    expect(find.widgetWithText(AppBar, 'Bookings'), findsOneWidget);
     expect(find.text('Aarav Sharma'), findsWidgets);
     expect(find.textContaining('@example.com'), findsWidgets);
     expect(find.text('Confirmed'), findsWidgets);
@@ -920,11 +933,7 @@ void main() {
         .toUtc()
         .toIso8601String();
     await _signInAs(tester, backend, admin: true);
-
-    await tester.ensureVisible(find.text('View all bookings'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('View all bookings'));
-    await tester.pumpAndSettle();
+    await _openAdminTab(tester, 'Bookings');
 
     final checkedInCard = find.ancestor(
       of: find.text('Checked In'),
@@ -1039,12 +1048,8 @@ void main() {
     });
 
     await _signInAs(tester, backend, admin: true);
-    await tester.ensureVisible(find.text('Analytics'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Analytics'));
-    await tester.pumpAndSettle();
 
-    expect(find.text('Analytics'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Dashboard'), findsOneWidget);
     expect(find.text('Total Appointments'), findsOneWidget);
     expect(find.text('Attendance Rate'), findsOneWidget);
     expect(find.text('11.1%'), findsOneWidget);
@@ -1241,14 +1246,17 @@ void main() {
     await tester.tap(createButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('Slot manager'), findsOneWidget);
-    expect(find.text('BookMySlot'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Dashboard'), findsOneWidget);
     expect(find.text('Bright Dental Clinic'), findsOneWidget);
     expect(find.text('CLINIC'), findsOneWidget);
-    expect(find.text('Edit Business Profile'), findsOneWidget);
-    expect(find.text('Manage Your Appointments'), findsOneWidget);
-    expect(find.text('Mumbai · 22 Marine Drive'), findsOneWidget);
+    expect(find.text('Create Slot'), findsOneWidget);
     expect(find.text('List Your Business'), findsNothing);
+
+    await _openAdminTab(tester, 'Business');
+    expect(find.text('Edit Business Profile'), findsOneWidget);
+    expect(find.text('Mumbai'), findsOneWidget);
+    expect(find.text('22 Marine Drive'), findsOneWidget);
+    expect(find.text('Gentle dental care.'), findsOneWidget);
     expect(backend.users.firstWhere((u) => u['id'] == 1)['role'], 'ADMIN');
     final created = backend.organizations.firstWhere(
       (org) => org['ownerId'] == 1,
@@ -1284,11 +1292,11 @@ void main() {
       await _pumpApp(tester, testApiClient(backend));
       await _login(tester, 'owner@example.com', 'secret1');
 
-      expect(find.text('Slot manager'), findsOneWidget);
       expect(find.text('Set up your business'), findsOneWidget);
       expect(find.text('List Your Business'), findsOneWidget);
       expect(find.byType(ErrorBanner), findsNothing);
-      expect(find.text('Create slot'), findsNothing);
+      expect(find.text('Create Slot'), findsNothing);
+      expect(find.byType(NavigationBar), findsNothing);
 
       await tester.ensureVisible(find.text('List Your Business'));
       await tester.pumpAndSettle();
@@ -1309,10 +1317,13 @@ void main() {
       await tester.tap(createButton);
       await tester.pumpAndSettle();
 
+      expect(find.widgetWithText(AppBar, 'Dashboard'), findsOneWidget);
       expect(find.text('Fresh Fitness Hub'), findsOneWidget);
       expect(find.text('FITNESS'), findsOneWidget);
+      await _openAdminTab(tester, 'Business');
       expect(find.text('Edit Business Profile'), findsOneWidget);
-      expect(find.text('Pune · 9 Camp Road'), findsOneWidget);
+      expect(find.text('Pune'), findsOneWidget);
+      expect(find.text('9 Camp Road'), findsOneWidget);
       final ownerId = backend.users.firstWhere(
         (u) => u['email'] == 'owner@example.com',
       )['id'];
@@ -1327,7 +1338,7 @@ void main() {
     },
   );
 
-  testWidgets('Slot Manager shows tenant header, filters, and edits profile', (
+  testWidgets('Admin tabs show dashboard, slot manager, filters, and profile', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -1337,30 +1348,21 @@ void main() {
     final backend = FakeBackend();
     await _signInAs(tester, backend, admin: true);
 
-    expect(find.text('Slot manager'), findsOneWidget);
-    expect(find.text('BookMySlot'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Dashboard'), findsOneWidget);
     expect(find.text('City Care Clinic'), findsOneWidget);
     expect(find.text('CLINIC'), findsOneWidget);
-    expect(find.text('Edit Business Profile'), findsOneWidget);
     expect(find.text('Hello, Admin'), findsOneWidget);
-    expect(find.text('Manage Your Appointments'), findsOneWidget);
-    expect(find.text('Mumbai · 12 MG Road'), findsOneWidget);
-    for (final label in const [
-      'Total Slots',
-      'Available',
-      'Booked',
-      'Upcoming Booked',
-    ]) {
+    expect(find.text('Total Appointments'), findsOneWidget);
+
+    await _openAdminTab(tester, 'Slots');
+    expect(find.text('Slot manager'), findsOneWidget);
+    for (final label in const ['Total', 'Available', 'Booked', 'Upcoming']) {
       expect(find.text(label), findsWidgets);
     }
-    for (final label in const [
-      'Create Slot',
-      'View all bookings',
-      'Scan QR',
-      'Analytics',
-    ]) {
-      expect(find.text(label), findsOneWidget);
-    }
+    expect(
+      find.widgetWithText(FilledButton, 'Create Slot'),
+      findsOneWidget,
+    );
 
     final availableChip = find.widgetWithText(ChoiceChip, 'Available');
     await tester.ensureVisible(availableChip);
@@ -1382,6 +1384,12 @@ void main() {
     await tester.tap(allChip);
     await tester.pumpAndSettle();
     expect(find.byType(SlotCard), findsNWidgets(4));
+
+    await _openAdminTab(tester, 'Business');
+    expect(find.text('Edit Business Profile'), findsOneWidget);
+    expect(find.text('Mumbai'), findsOneWidget);
+    expect(find.text('12 MG Road'), findsOneWidget);
+    expect(find.text('Sign Out'), findsOneWidget);
 
     final editButton = find.text('Edit Business Profile');
     await tester.ensureVisible(editButton);
@@ -1410,6 +1418,72 @@ void main() {
       ),
       isTrue,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Admin lands on Dashboard and navigates all four tabs', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final backend = FakeBackend();
+    await _signInAs(tester, backend, admin: true);
+
+    expect(find.widgetWithText(AppBar, 'Dashboard'), findsOneWidget);
+    expect(find.text('City Care Clinic'), findsOneWidget);
+    expect(find.text('Create Slot'), findsOneWidget);
+    expect(find.text('Scan QR'), findsOneWidget);
+    expect(find.text('Total Appointments'), findsOneWidget);
+
+    await _openAdminTab(tester, 'Slots');
+    expect(find.widgetWithText(AppBar, 'Slots'), findsOneWidget);
+    expect(find.text('Slot manager'), findsOneWidget);
+    expect(find.text('Total'), findsOneWidget);
+
+    await _openAdminTab(tester, 'Bookings');
+    expect(find.widgetWithText(AppBar, 'Bookings'), findsOneWidget);
+    expect(find.text('Aarav Sharma'), findsWidgets);
+
+    await _openAdminTab(tester, 'Business');
+    expect(find.widgetWithText(AppBar, 'Business'), findsOneWidget);
+    expect(find.text('Edit Business Profile'), findsOneWidget);
+    expect(find.text('admin@bookmyslot.com'), findsOneWidget);
+    expect(find.text('Sign Out'), findsOneWidget);
+
+    final darkSegment = find.text('Dark');
+    await tester.ensureVisible(darkSegment);
+    await tester.pumpAndSettle();
+    await tester.tap(darkSegment);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.dark,
+    );
+
+    await _openAdminTab(tester, 'Dashboard');
+    expect(find.widgetWithText(AppBar, 'Dashboard'), findsOneWidget);
+    expect(find.text('Total Appointments'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Admin wide layout uses NavigationRail', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final backend = FakeBackend();
+    await _signInAs(tester, backend, admin: true);
+
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+
+    await _openAdminTab(tester, 'Slots');
+    expect(find.widgetWithText(AppBar, 'Slots'), findsOneWidget);
+    expect(find.text('Slot manager'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

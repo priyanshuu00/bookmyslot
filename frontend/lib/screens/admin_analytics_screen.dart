@@ -13,24 +13,44 @@ import '../widgets/state_views.dart';
 import '../widgets/status_badge.dart';
 
 class AdminAnalyticsScreen extends StatefulWidget {
-  const AdminAnalyticsScreen({super.key});
+  const AdminAnalyticsScreen({
+    super.key,
+    this.embedded = false,
+    this.header,
+    this.onRefresh,
+  });
+
+  /// Renders the analytics body without a Scaffold/AppBar for tab embedding.
+  final bool embedded;
+
+  /// Optional widget shown above the analytics content (for example the
+  /// dashboard hero banner).
+  final Widget? header;
+
+  /// Overrides the pull-to-refresh action when embedded.
+  final Future<void> Function()? onRefresh;
 
   @override
-  State<AdminAnalyticsScreen> createState() => _AdminAnalyticsScreenState();
+  State<AdminAnalyticsScreen> createState() => AdminAnalyticsScreenState();
 }
 
-class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
+class AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
   bool _loading = true;
   String? _error;
   AdminAnalytics? _analytics;
   NoShowReport? _noShows;
   int _requestId = 0;
 
+  double get _maxWidth => widget.embedded ? 760 : 560;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
+
+  /// Reloads analytics without replacing the current content with a skeleton.
+  Future<void> refresh() => _load(showSpinner: false);
 
   Future<void> _load({bool showSpinner = true}) async {
     final requestId = ++_requestId;
@@ -64,9 +84,11 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final body = _buildBody(context);
+    if (widget.embedded) return body;
     return Scaffold(
       appBar: AppBar(title: const Text('Analytics')),
-      body: SafeArea(child: _buildBody(context)),
+      body: SafeArea(child: body),
     );
   }
 
@@ -82,17 +104,50 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: const Column(
+            constraints: BoxConstraints(maxWidth: _maxWidth),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _KpiSkeletonGrid(),
-                SizedBox(height: AppSpacing.md),
-                _ChartSkeletonCard(height: 160),
-                SizedBox(height: AppSpacing.md),
-                _ChartSkeletonCard(height: 150),
-                SizedBox(height: AppSpacing.md),
-                _ChartSkeletonCard(height: 120),
+                if (widget.header != null) ...[
+                  widget.header!,
+                  const SizedBox(height: AppSpacing.lg),
+                ],
+                const _KpiSkeletonGrid(),
+                const SizedBox(height: AppSpacing.md),
+                const _ChartSkeletonCard(height: 160),
+                const SizedBox(height: AppSpacing.md),
+                const _ChartSkeletonCard(height: 150),
+                const SizedBox(height: AppSpacing.md),
+                const _ChartSkeletonCard(height: 120),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildErrorState(String message) {
+    final errorView = ErrorView(message: message, onRetry: _load);
+    if (widget.header == null) return errorView;
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.xl,
+      ),
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: _maxWidth),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                widget.header!,
+                const SizedBox(height: AppSpacing.lg),
+                errorView,
               ],
             ),
           ),
@@ -104,19 +159,16 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
   Widget _buildBody(BuildContext context) {
     if (_loading) return _buildSkeleton();
     if (_error != null && _analytics == null) {
-      return ErrorView(message: _error!, onRetry: _load);
+      return _buildErrorState(_error!);
     }
     final analytics = _analytics;
     final noShows = _noShows;
     if (analytics == null || noShows == null) {
-      return ErrorView(
-        message: _error ?? 'Analytics unavailable.',
-        onRetry: _load,
-      );
+      return _buildErrorState(_error ?? 'Analytics unavailable.');
     }
 
     return RefreshIndicator(
-      onRefresh: () => _load(showSpinner: false),
+      onRefresh: widget.onRefresh ?? refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
@@ -128,10 +180,14 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
         children: [
           Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
+              constraints: BoxConstraints(maxWidth: _maxWidth),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (widget.header != null) ...[
+                    widget.header!,
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
                   if (_error != null) ...[
                     ErrorBanner(message: _error!),
                     const SizedBox(height: AppSpacing.md),

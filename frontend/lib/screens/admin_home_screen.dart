@@ -8,6 +8,7 @@ import '../models/slot_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/organization_provider.dart';
 import '../providers/slot_provider.dart';
+import '../providers/theme_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
 import '../widgets/error_banner.dart';
@@ -22,6 +23,31 @@ import 'register_business_screen.dart';
 
 enum _SlotFilter { all, available, booked }
 
+enum _ModeFilter { all, inPerson, online }
+
+const _adminTabs = <({IconData icon, IconData selectedIcon, String label})>[
+  (
+    icon: Icons.dashboard_outlined,
+    selectedIcon: Icons.dashboard,
+    label: 'Dashboard',
+  ),
+  (
+    icon: Icons.calendar_month_outlined,
+    selectedIcon: Icons.calendar_month,
+    label: 'Slots',
+  ),
+  (
+    icon: Icons.event_note_outlined,
+    selectedIcon: Icons.event_note,
+    label: 'Bookings',
+  ),
+  (
+    icon: Icons.storefront_outlined,
+    selectedIcon: Icons.storefront,
+    label: 'Business',
+  ),
+];
+
 class AdminHomeScreen extends StatefulWidget {
   const AdminHomeScreen({super.key});
 
@@ -30,10 +56,14 @@ class AdminHomeScreen extends StatefulWidget {
 }
 
 class _AdminHomeScreenState extends State<AdminHomeScreen> {
+  final _analyticsKey = GlobalKey<AdminAnalyticsScreenState>();
+  final _bookingsKey = GlobalKey<AdminBookingsScreenState>();
   bool _loading = true;
   String? _error;
   int _requestId = 0;
+  int _tab = 0;
   _SlotFilter _filter = _SlotFilter.all;
+  _ModeFilter _modeFilter = _ModeFilter.all;
   OrganizationModel? _organization;
 
   @override
@@ -50,10 +80,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         _error = null;
       });
     }
+    OrganizationModel? organization;
     try {
       final orgProvider = context.read<OrganizationProvider>();
       final slotProvider = context.read<SlotProvider>();
-      final organization = await orgProvider.fetchMyOrganization();
+      organization = await orgProvider.fetchMyOrganization();
       if (organization != null) {
         await slotProvider.fetchSlots(mine: true);
       }
@@ -66,9 +97,28 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     } catch (error) {
       if (!mounted || requestId != _requestId) return;
       setState(() {
+        _organization = organization ?? _organization;
         _error = error.toString().replaceFirst('Exception: ', '');
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _refreshAll() async {
+    await Future.wait<void>([
+      _loadDashboard(showSpinner: false),
+      _analyticsKey.currentState?.refresh() ?? Future<void>.value(),
+      _bookingsKey.currentState?.refresh() ?? Future<void>.value(),
+    ]);
+  }
+
+  void _selectTab(int index) {
+    if (_tab == index) return;
+    HapticFeedback.lightImpact();
+    setState(() => _tab = index);
+    if (index == 0) {
+      _analyticsKey.currentState?.refresh();
+      _loadDashboard(showSpinner: false);
     }
   }
 
@@ -101,25 +151,13 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     await _loadDashboard(showSpinner: false);
   }
 
-  Future<void> _openBookings() async {
-    HapticFeedback.lightImpact();
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const AdminBookingsScreen()),
-    );
-  }
-
   Future<void> _openScanner() async {
     HapticFeedback.lightImpact();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const AdminQrScannerScreen()),
     );
-  }
-
-  Future<void> _openAnalytics() async {
-    HapticFeedback.lightImpact();
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const AdminAnalyticsScreen()),
-    );
+    if (!mounted) return;
+    await _refreshAll();
   }
 
   Future<void> _openSlotSheet({Slot? existing}) async {
@@ -187,136 +225,439 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     final scheme = Theme.of(context).colorScheme;
     final slots = context.watch<SlotProvider>().slots;
     final busy = context.watch<SlotProvider>().isLoading;
-    final userName = context.watch<AuthProvider>().user?.name ?? 'Admin';
+    final user = context.watch<AuthProvider>().user;
+    final userName = user?.name ?? 'Admin';
+    final userEmail = user?.email ?? '';
     final organization = _organization;
-    final filtered = switch (_filter) {
-      _SlotFilter.all => slots,
-      _SlotFilter.available =>
-        slots.where((slot) => slot.status == SlotStatus.available).toList(),
-      _SlotFilter.booked =>
-        slots.where((slot) => slot.status == SlotStatus.booked).toList(),
-    };
+
+    if (_loading) {
+      return Scaffold(body: SafeArea(child: _buildSkeleton()));
+    }
+    if (_error != null && organization == null) {
+      return Scaffold(
+        body: SafeArea(
+          child: ErrorView(message: _error!, onRetry: _loadDashboard),
+        ),
+      );
+    }
+    if (organization == null) {
+      return Scaffold(
+        body: SafeArea(child: _buildOnboarding(textTheme, scheme, userName)),
+      );
+    }
+
+    final wide = MediaQuery.sizeOf(context).width >= 840;
+    final content = IndexedStack(
+      index: _tab,
+      children: [
+        _buildDashboardTab(
+          userName: userName,
+          organization: organization,
+          busy: busy,
+        ),
+        _buildSlotsTab(slots, busy),
+        AdminBookingsScreen(
+          key: _bookingsKey,
+          embedded: true,
+          onRefresh: _refreshAll,
+        ),
+        _buildBusinessTab(organization, userEmail),
+      ],
+    );
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Slot manager'),
-        actions: [
-          const ThemeModeButton(),
-          TextButton(
-            onPressed: () => context.read<AuthProvider>().logout(),
-            child: const Text('Sign out'),
+      appBar: AppBar(title: Text(_adminTabs[_tab].label)),
+      body: SafeArea(
+        child: wide
+            ? Row(
+                children: [
+                  NavigationRail(
+                    selectedIndex: _tab,
+                    onDestinationSelected: _selectTab,
+                    labelType: NavigationRailLabelType.all,
+                    destinations: [
+                      for (final tab in _adminTabs)
+                        NavigationRailDestination(
+                          icon: Icon(tab.icon),
+                          selectedIcon: Icon(tab.selectedIcon),
+                          label: Text(tab.label),
+                        ),
+                    ],
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(child: content),
+                ],
+              )
+            : content,
+      ),
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: _tab,
+              onDestinationSelected: _selectTab,
+              destinations: [
+                for (final tab in _adminTabs)
+                  NavigationDestination(
+                    icon: Icon(tab.icon),
+                    selectedIcon: Icon(tab.selectedIcon),
+                    label: tab.label,
+                  ),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildDashboardTab({
+    required String userName,
+    required OrganizationModel organization,
+    required bool busy,
+  }) {
+    return AdminAnalyticsScreen(
+      key: _analyticsKey,
+      embedded: true,
+      onRefresh: _refreshAll,
+      header: _HeroBanner(
+        name: userName,
+        organization: organization,
+        busy: busy,
+        onCreate: () => _openSlotSheet(),
+        onScan: _openScanner,
+      ),
+    );
+  }
+
+  Widget _buildSlotsTab(List<Slot> slots, bool busy) {
+    final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final filtered = slots.where((slot) {
+      final matchesStatus = switch (_filter) {
+        _SlotFilter.all => true,
+        _SlotFilter.available => slot.status == SlotStatus.available,
+        _SlotFilter.booked => slot.status == SlotStatus.booked,
+      };
+      final matchesMode = switch (_modeFilter) {
+        _ModeFilter.all => true,
+        _ModeFilter.inPerson => !slot.isOnline,
+        _ModeFilter.online => slot.isOnline,
+      };
+      return matchesStatus && matchesMode;
+    }).toList();
+    final hasOnline = slots.any((slot) => slot.isOnline);
+
+    return RefreshIndicator(
+      onRefresh: _refreshAll,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.xl,
+        ),
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1080),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Slot manager',
+                          style: textTheme.titleLarge,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      FilledButton.icon(
+                        onPressed: busy ? null : () => _openSlotSheet(),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                          ),
+                        ),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Create Slot'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  if (_error != null) ...[
+                    ErrorBanner(message: _error!),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  _StatsGrid(slots: slots),
+                  const SizedBox(height: AppSpacing.lg),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Slot management',
+                          style: textTheme.titleLarge,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Text(
+                        '${filtered.length} of ${slots.length}',
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  _SlotFilterChips(
+                    filter: _filter,
+                    onChanged: (filter) => setState(() => _filter = filter),
+                  ),
+                  if (hasOnline) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    _ModeFilterChips(
+                      filter: _modeFilter,
+                      onChanged: (filter) =>
+                          setState(() => _modeFilter = filter),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.md),
+                  if (filtered.isEmpty)
+                    _emptyForFilter()
+                  else
+                    for (var i = 0; i < filtered.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: SlotCard(
+                              slot: filtered[i],
+                              trailing: _buildSlotActions(filtered[i], busy),
+                            )
+                            .animate(delay: (i * 30).ms)
+                            .fadeIn(duration: 220.ms, curve: Curves.easeOut)
+                            .slideY(
+                              begin: 0.04,
+                              end: 0,
+                              duration: 220.ms,
+                              curve: Curves.easeOutCubic,
+                            ),
+                      ),
+                ],
+              ),
+            ),
           ),
-          const SizedBox(width: AppSpacing.sm),
         ],
       ),
-      body: SafeArea(
-        child: _loading
-            ? _buildSkeleton()
-            : _error != null && slots.isEmpty
-            ? ErrorView(message: _error!, onRetry: _loadDashboard)
-            : organization == null
-            ? _buildOnboarding(textTheme, scheme, userName)
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  AppSpacing.md,
-                  AppSpacing.md,
-                  AppSpacing.xl,
-                ),
+    );
+  }
+
+  Widget _buildBusinessTab(OrganizationModel organization, String email) {
+    final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final themeProvider = context.watch<ThemeProvider>();
+
+    return RefreshIndicator(
+      onRefresh: _refreshAll,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.xl,
+        ),
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1080),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _DashboardHeader(
-                            name: userName,
-                            organization: organization,
-                            onEdit: _openBusinessProfile,
-                          ),
-                          const SizedBox(height: AppSpacing.lg),
-                          _HeroBanner(
-                            name: userName,
-                            organization: organization,
-                            busy: busy,
-                            onCreate: () => _openSlotSheet(),
-                          ),
-                          const SizedBox(height: AppSpacing.lg),
-                          _StatsGrid(slots: slots),
-                          const SizedBox(height: AppSpacing.lg),
-                          Text('Quick actions', style: textTheme.titleMedium),
-                          const SizedBox(height: AppSpacing.sm),
-                          _QuickActions(
-                            busy: busy,
-                            onCreate: () => _openSlotSheet(),
-                            onBookings: _openBookings,
-                            onScan: _openScanner,
-                            onAnalytics: _openAnalytics,
-                          ),
-                          const SizedBox(height: AppSpacing.lg),
-                          if (_error != null) ...[
-                            ErrorBanner(message: _error!),
-                            const SizedBox(height: AppSpacing.md),
-                          ],
                           Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  'Slot management',
-                                  style: textTheme.titleLarge,
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  color: scheme.primaryContainer,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.md,
+                                  ),
+                                ),
+                                child: Icon(
+                                  Icons.storefront_outlined,
+                                  color: scheme.primary,
                                 ),
                               ),
-                              const SizedBox(width: AppSpacing.sm),
-                              Text(
-                                '${filtered.length} of ${slots.length}',
-                                style: textTheme.bodyMedium?.copyWith(
-                                  color: scheme.onSurfaceVariant,
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      organization.name,
+                                      style: textTheme.titleLarge,
+                                    ),
+                                    const SizedBox(height: AppSpacing.sm),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: scheme.secondaryContainer,
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.pill,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        organization.category.apiValue,
+                                        style: textTheme.labelSmall?.copyWith(
+                                          color: scheme.onSecondaryContainer,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
+                          const SizedBox(height: AppSpacing.md),
+                          const Divider(),
                           const SizedBox(height: AppSpacing.sm),
-                          _SlotFilterChips(
-                            filter: _filter,
-                            onChanged: (filter) =>
-                                setState(() => _filter = filter),
+                          _BusinessDetailRow(
+                            icon: Icons.location_city_outlined,
+                            label: 'City',
+                            value: organization.city,
+                          ),
+                          _BusinessDetailRow(
+                            icon: Icons.place_outlined,
+                            label: 'Address',
+                            value: _orFallback(organization.address),
+                          ),
+                          _BusinessDetailRow(
+                            icon: Icons.phone_outlined,
+                            label: 'Phone',
+                            value: _orFallback(organization.phone),
+                          ),
+                          _BusinessDetailRow(
+                            icon: Icons.description_outlined,
+                            label: 'Description',
+                            value: _orFallback(organization.description),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          OutlinedButton.icon(
+                            onPressed: _openBusinessProfile,
+                            icon: const Icon(Icons.edit_outlined),
+                            label: const Text('Edit Business Profile'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text('Appearance', style: textTheme.titleMedium),
+                  const SizedBox(height: AppSpacing.sm),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Theme',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          SegmentedButton<ThemeMode>(
+                            showSelectedIcon: false,
+                            segments: const [
+                              ButtonSegment(
+                                value: ThemeMode.light,
+                                label: Text('Light'),
+                              ),
+                              ButtonSegment(
+                                value: ThemeMode.dark,
+                                label: Text('Dark'),
+                              ),
+                              ButtonSegment(
+                                value: ThemeMode.system,
+                                label: Text('System'),
+                              ),
+                            ],
+                            selected: {themeProvider.mode},
+                            onSelectionChanged: (selection) =>
+                                themeProvider.setMode(selection.first),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text('Account', style: textTheme.titleMedium),
+                  const SizedBox(height: AppSpacing.sm),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.person_outline,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Signed in as',
+                                      style: textTheme.bodyMedium?.copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      email,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.titleMedium,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: AppSpacing.md),
-                          if (filtered.isEmpty)
-                            _emptyForFilter()
-                          else
-                            for (var i = 0; i < filtered.length; i++)
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  bottom: AppSpacing.sm,
-                                ),
-                                child:
-                                    SlotCard(
-                                          slot: filtered[i],
-                                          trailing: _buildSlotActions(
-                                            filtered[i],
-                                            busy,
-                                          ),
-                                        )
-                                        .animate(delay: (i * 30).ms)
-                                        .fadeIn(
-                                          duration: 220.ms,
-                                          curve: Curves.easeOut,
-                                        )
-                                        .slideY(
-                                          begin: 0.04,
-                                          end: 0,
-                                          duration: 220.ms,
-                                          curve: Curves.easeOutCubic,
-                                        ),
-                              ),
+                          OutlinedButton.icon(
+                            onPressed: () =>
+                                context.read<AuthProvider>().logout(),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: scheme.error,
+                              side: BorderSide(color: scheme.error, width: 1.5),
+                            ),
+                            icon: const Icon(Icons.logout),
+                            label: const Text('Sign Out'),
+                          ),
                         ],
                       ),
                     ),
                   ),
                 ],
               ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -359,6 +700,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                     Expanded(
                       child: Text('BookMySlot', style: textTheme.titleLarge),
                     ),
+                    const ThemeModeButton(),
+                    const SizedBox(width: AppSpacing.sm),
                     Tooltip(
                       message: userName,
                       child: CircleAvatar(
@@ -427,11 +770,25 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   }
 
   Widget _emptyForFilter() {
+    if (_modeFilter == _ModeFilter.online) {
+      return const EmptyView(
+        icon: Icons.event_note_outlined,
+        title: 'No online slots',
+        message: 'Create an online slot or switch the session filter to see other slots.',
+      );
+    }
+    if (_modeFilter == _ModeFilter.inPerson && _filter == _SlotFilter.all) {
+      return const EmptyView(
+        icon: Icons.event_note_outlined,
+        title: 'No in-person slots',
+        message: 'Create an in-person slot or switch the session filter to see online slots.',
+      );
+    }
     return switch (_filter) {
       _SlotFilter.all => const EmptyView(
         icon: Icons.event_note_outlined,
         title: 'No slots yet',
-        message: 'Use Create slot to add your first appointment time. It will show up here for users to book.',
+        message: 'Use Create Slot to add your first appointment time. It will show up here for users to book.',
       ),
       _SlotFilter.available => const EmptyView(
         icon: Icons.check_circle_outline,
@@ -574,141 +931,26 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   }
 }
 
-class _DashboardHeader extends StatelessWidget {
-  const _DashboardHeader({
-    required this.name,
-    required this.organization,
-    required this.onEdit,
-  });
-
-  final String name;
-  final OrganizationModel organization;
-  final VoidCallback onEdit;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: scheme.primary,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Icon(
-                Icons.event_available,
-                color: scheme.onPrimary,
-                size: 22,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('BookMySlot', style: textTheme.titleLarge),
-                  Text(
-                    organization.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Tooltip(
-              message: name,
-              child: CircleAvatar(
-                radius: 20,
-                backgroundColor: scheme.primaryContainer,
-                child: Text(
-                  _initials(name),
-                  style: textTheme.labelLarge?.copyWith(
-                    color: scheme.onPrimaryContainer,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: scheme.secondaryContainer,
-                borderRadius: BorderRadius.circular(AppRadius.pill),
-              ),
-              child: Text(
-                organization.category.apiValue,
-                style: textTheme.labelSmall?.copyWith(
-                  color: scheme.onSecondaryContainer,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: onEdit,
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text(
-                    'Edit Business Profile',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(0, 40),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                    ),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
 class _HeroBanner extends StatelessWidget {
   const _HeroBanner({
     required this.name,
     required this.organization,
     required this.busy,
     required this.onCreate,
+    required this.onScan,
   });
 
   final String name;
   final OrganizationModel organization;
   final bool busy;
   final VoidCallback onCreate;
+  final VoidCallback onScan;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final whiteMuted = Colors.white.withValues(alpha: 0.86);
-    final address = organization.address;
-    final location = [
-      organization.city,
-      if (address != null && address.isNotEmpty) address,
-    ].join(' · ');
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -730,37 +972,82 @@ class _HeroBanner extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  organization.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.titleLarge?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: Text(
+                  organization.category.apiValue,
+                  style: textTheme.labelSmall?.copyWith(color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
           Text(
             'Hello, ${_firstName(name)}',
-            style: textTheme.labelLarge?.copyWith(
-              color: Colors.white.withValues(alpha: 0.82),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Manage Your Appointments',
-            style: textTheme.headlineMedium?.copyWith(color: Colors.white),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            location,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
             style: textTheme.bodyMedium?.copyWith(color: whiteMuted),
           ),
           const SizedBox(height: AppSpacing.md),
-          FilledButton.icon(
-            onPressed: busy ? null : onCreate,
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: scheme.primary,
-              disabledBackgroundColor: Colors.white.withValues(alpha: 0.7),
-              disabledForegroundColor: scheme.primary.withValues(alpha: 0.6),
-              minimumSize: const Size(0, 48),
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            ),
-            icon: const Icon(Icons.add),
-            label: const Text('Create slot'),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              FilledButton.icon(
+                onPressed: busy ? null : onCreate,
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: scheme.primary,
+                  disabledBackgroundColor: Colors.white.withValues(alpha: 0.7),
+                  disabledForegroundColor: scheme.primary.withValues(
+                    alpha: 0.6,
+                  ),
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
+                ),
+                icon: const Icon(Icons.add),
+                label: const Text('Create Slot'),
+              ),
+              OutlinedButton.icon(
+                onPressed: onScan,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  backgroundColor: Colors.white.withValues(alpha: 0.14),
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
+                  side: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.72),
+                    width: 1.5,
+                  ),
+                ),
+                icon: const Icon(Icons.qr_code_scanner),
+                label: const Text('Scan QR'),
+              ),
+            ],
           ),
         ],
       ),
@@ -781,7 +1068,7 @@ class _StatsGrid extends StatelessWidget {
     final items = [
       (
         icon: Icons.event_note_outlined,
-        label: 'Total Slots',
+        label: 'Total',
         value: '${slots.length}',
         color: scheme.primary,
         background: scheme.primaryContainer,
@@ -804,7 +1091,7 @@ class _StatsGrid extends StatelessWidget {
       ),
       (
         icon: Icons.upcoming_outlined,
-        label: 'Upcoming Booked',
+        label: 'Upcoming',
         value:
             '${slots.where((slot) => slot.status == SlotStatus.booked && slot.date.compareTo(today) >= 0).length}',
         color: scheme.tertiary,
@@ -912,137 +1199,6 @@ class _StatCard extends StatelessWidget {
   }
 }
 
-class _QuickActions extends StatelessWidget {
-  const _QuickActions({
-    required this.busy,
-    required this.onCreate,
-    required this.onBookings,
-    required this.onScan,
-    required this.onAnalytics,
-  });
-
-  final bool busy;
-  final VoidCallback onCreate;
-  final VoidCallback onBookings;
-  final VoidCallback onScan;
-  final VoidCallback onAnalytics;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final status = AppStatusColors.of(context);
-    final actions = [
-      (
-        icon: Icons.add_circle_outline,
-        label: 'Create Slot',
-        onTap: busy ? null : onCreate,
-        color: scheme.primary,
-        background: scheme.primaryContainer,
-      ),
-      (
-        icon: Icons.list_alt_outlined,
-        label: 'View all bookings',
-        onTap: onBookings,
-        color: scheme.secondary,
-        background: scheme.secondaryContainer,
-      ),
-      (
-        icon: Icons.qr_code_scanner,
-        label: 'Scan QR',
-        onTap: onScan,
-        color: scheme.tertiary,
-        background: scheme.tertiaryContainer,
-      ),
-      (
-        icon: Icons.analytics_outlined,
-        label: 'Analytics',
-        onTap: onAnalytics,
-        color: status.checkedIn.foreground,
-        background: status.checkedIn.background,
-      ),
-    ];
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const spacing = AppSpacing.sm;
-        final columns = constraints.maxWidth >= 360 ? 4 : 2;
-        final width =
-            (constraints.maxWidth - spacing * (columns - 1)) / columns;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: [
-            for (final action in actions)
-              SizedBox(
-                width: width,
-                height: 100,
-                child: _QuickActionCard(
-                  icon: action.icon,
-                  label: action.label,
-                  onTap: action.onTap,
-                  color: action.color,
-                  background: action.background,
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _QuickActionCard extends StatelessWidget {
-  const _QuickActionCard({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    required this.color,
-    required this.background,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-  final Color color;
-  final Color background;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: background,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                ),
-                child: Icon(icon, size: 18, color: color),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.labelLarge,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _SlotFilterChips extends StatelessWidget {
   const _SlotFilterChips({required this.filter, required this.onChanged});
 
@@ -1066,6 +1222,76 @@ class _SlotFilterChips extends StatelessWidget {
             onSelected: (_) => onChanged(item.$1),
           ),
       ],
+    );
+  }
+}
+
+class _ModeFilterChips extends StatelessWidget {
+  const _ModeFilterChips({required this.filter, required this.onChanged});
+
+  final _ModeFilter filter;
+  final ValueChanged<_ModeFilter> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
+      children: [
+        for (final item in const [
+          (_ModeFilter.all, 'All modes'),
+          (_ModeFilter.inPerson, 'In-Person'),
+          (_ModeFilter.online, 'Online'),
+        ])
+          ChoiceChip(
+            label: Text(item.$2),
+            selected: filter == item.$1,
+            onSelected: (_) => onChanged(item.$1),
+          ),
+      ],
+    );
+  }
+}
+
+class _BusinessDetailRow extends StatelessWidget {
+  const _BusinessDetailRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(value, style: textTheme.bodyMedium),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1102,6 +1328,11 @@ String _firstName(String name) {
   final trimmed = name.trim();
   if (trimmed.isEmpty) return 'Admin';
   return trimmed.split(RegExp(r'\s+')).first;
+}
+
+String _orFallback(String? value) {
+  final trimmed = value?.trim() ?? '';
+  return trimmed.isEmpty ? 'Not provided' : trimmed;
 }
 
 String _initials(String name) {

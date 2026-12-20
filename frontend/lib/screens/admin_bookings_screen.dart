@@ -14,13 +14,19 @@ import '../widgets/state_views.dart';
 import 'meeting_access_screen.dart';
 
 class AdminBookingsScreen extends StatefulWidget {
-  const AdminBookingsScreen({super.key});
+  const AdminBookingsScreen({super.key, this.embedded = false, this.onRefresh});
+
+  /// Renders the bookings body without a Scaffold/AppBar for tab embedding.
+  final bool embedded;
+
+  /// Overrides the pull-to-refresh action when embedded.
+  final Future<void> Function()? onRefresh;
 
   @override
-  State<AdminBookingsScreen> createState() => _AdminBookingsScreenState();
+  State<AdminBookingsScreen> createState() => AdminBookingsScreenState();
 }
 
-class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
+class AdminBookingsScreenState extends State<AdminBookingsScreen> {
   bool _loading = true;
   String? _error;
   List<Booking> _bookings = [];
@@ -32,6 +38,9 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadBookings());
   }
+
+  /// Reloads bookings without replacing the current content with a spinner.
+  Future<void> refresh() => _loadBookings(showSpinner: false);
 
   Future<void> _loadBookings({bool showSpinner = true}) async {
     final requestId = ++_requestId;
@@ -136,9 +145,11 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final body = _buildBody(Theme.of(context).textTheme);
+    if (widget.embedded) return body;
     return Scaffold(
       appBar: AppBar(title: const Text('All bookings')),
-      body: SafeArea(child: _buildBody(Theme.of(context).textTheme)),
+      body: SafeArea(child: body),
     );
   }
 
@@ -149,7 +160,7 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
     }
     if (_bookings.isEmpty) {
       return RefreshIndicator(
-        onRefresh: () => _loadBookings(showSpinner: false),
+        onRefresh: widget.onRefresh ?? refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: const [
@@ -165,7 +176,7 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
     }
 
     return RefreshIndicator(
-      onRefresh: () => _loadBookings(showSpinner: false),
+      onRefresh: widget.onRefresh ?? refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
