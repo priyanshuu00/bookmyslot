@@ -39,6 +39,15 @@ const preferencesSchema = z.object({
   emailNotifications: z.boolean(),
 });
 
+const updateProfileSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80),
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: z.string().min(6, 'New password must be at least 6 characters'),
+});
+
 const publicUser = {
   id: true,
   name: true,
@@ -46,6 +55,11 @@ const publicUser = {
   role: true,
   emailNotifications: true,
   createdAt: true,
+};
+
+const selfSelect = {
+  ...publicUser,
+  organization: { select: { id: true, name: true, category: true, city: true } },
 };
 
 function signToken(user) {
@@ -338,16 +352,65 @@ exports.getMe = async (req, res) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user.userId },
-      select: {
-        ...publicUser,
-        organization: { select: { id: true, name: true, category: true, city: true } },
-      },
+      select: selfSelect,
     });
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
     res.status(200).json(user);
   } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+exports.updateProfile = async (req, res) => {
+  const parsed = updateProfileSchema.safeParse(req.body);
+  if (!parsed.success) return validationError(res, parsed);
+
+  try {
+    const user = await prisma.user.update({
+      where: { id: req.user.userId },
+      data: { name: parsed.data.name },
+      select: selfSelect,
+    });
+    res.status(200).json({ message: 'Profile updated', user });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+exports.changePassword = async (req, res) => {
+  const parsed = changePasswordSchema.safeParse(req.body);
+  if (!parsed.success) return validationError(res, parsed);
+
+  const { currentPassword, newPassword } = parsed.data;
+  if (newPassword === currentPassword) {
+    return res.status(400).json({ message: 'New password must be different from current password' });
+  }
+
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.userId },
+      select: { id: true, password: true },
+    });
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const matches = await bcrypt.compare(currentPassword, user.password);
+    if (!matches) {
+      return res.status(401).json({ message: 'Current password is incorrect' });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { password: hashedPassword },
+    });
+
+    res.status(200).json({ message: 'Password updated successfully' });
+  } catch (err) {
+    console.error(err);
     res.status(500).json({ message: 'Server error' });
   }
 };
