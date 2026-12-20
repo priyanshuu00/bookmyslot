@@ -335,12 +335,14 @@ void main() {
       );
 
       final booking = await reminders.createBooking(slotId: 1);
+      expect(notifications.confirmed, [booking.id]);
       expect(notifications.scheduled, hasLength(1));
       expect(notifications.scheduled.single.booking.id, booking.id);
       expect(notifications.scheduled.single.minutesBefore, 15);
 
       await reminders.cancelBooking(booking.id);
       expect(notifications.cancelled, [booking.id]);
+      expect(notifications.cancelledShown, [booking.id]);
     });
 
     test('local reminders disabled skips scheduling', () async {
@@ -359,8 +361,13 @@ void main() {
         notificationProvider: preferences,
       );
 
-      await reminders.createBooking(slotId: 1);
+      final booking = await reminders.createBooking(slotId: 1);
+      expect(notifications.confirmed, isEmpty);
       expect(notifications.scheduled, isEmpty);
+
+      await reminders.cancelBooking(booking.id);
+      expect(notifications.cancelled, [booking.id]);
+      expect(notifications.cancelledShown, isEmpty);
 
       final restored = NotificationProvider(
         testApiClientKeepingStorage(backend),
@@ -1036,6 +1043,18 @@ class _RecordingNotificationService extends NotificationService {
 
   final List<({Booking booking, int minutesBefore})> scheduled = [];
   final List<int> cancelled = [];
+  final List<int> confirmed = [];
+  final List<int> cancelledShown = [];
+
+  @override
+  Future<void> showBookingConfirmed(Booking booking) async {
+    confirmed.add(booking.id);
+  }
+
+  @override
+  Future<void> showBookingCancelled(int bookingId) async {
+    cancelledShown.add(bookingId);
+  }
 
   @override
   Future<void> scheduleBookingReminder(

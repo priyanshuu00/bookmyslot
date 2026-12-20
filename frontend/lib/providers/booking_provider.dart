@@ -82,7 +82,7 @@ class BookingProvider extends ChangeNotifier {
       final booking = _parseBooking(response.data);
       _bookings.removeWhere((item) => item.id == booking.id);
       _bookings.insert(0, booking);
-      await _scheduleReminder(booking);
+      await _notifyBookingCreated(booking);
       await _refreshSlots();
       return booking;
     } on DioException catch (error) {
@@ -108,6 +108,9 @@ class BookingProvider extends ChangeNotifier {
       }
       try {
         await _notificationService.cancelBookingReminder(bookingId);
+        if (notificationProvider?.localRemindersEnabled ?? true) {
+          await _notificationService.showBookingCancelled(bookingId);
+        }
       } catch (_) {
         // Cancelling the reminder must never block the cancellation.
       }
@@ -277,10 +280,11 @@ class BookingProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _scheduleReminder(Booking booking) async {
+  Future<void> _notifyBookingCreated(Booking booking) async {
     final preferences = notificationProvider;
     if (preferences != null && !preferences.localRemindersEnabled) return;
     try {
+      await _notificationService.showBookingConfirmed(booking);
       await _notificationService.scheduleBookingReminder(
         booking,
         minutesBefore: preferences?.reminderMinutesBefore ?? 15,
