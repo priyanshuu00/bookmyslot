@@ -72,10 +72,30 @@ model Organization {
   address     String
   phone       String?
   ownerId     Int                  @unique
+  workingHours            Json?
+  defaultSlotDuration     Int      @default(30)
+  advanceBookingDays      Int      @default(30)
+  cancellationCutoffHours Int      @default(0)
+  cancellationPolicyNote  String?
+  notifyOnNewBooking      Boolean  @default(true)
+  notifyOnCancellation    Boolean  @default(true)
   createdAt   DateTime             @default(now())
   updatedAt   DateTime             @updatedAt
   owner       User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   slots       AppointmentSlot[]
+  blockedDates BlockedDate[]
+}
+
+model BlockedDate {
+  id             Int          @id @default(autoincrement())
+  organizationId Int
+  date           String
+  reason         String?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, date])
+  @@index([organizationId, date])
 }
 
 model OtpCode {

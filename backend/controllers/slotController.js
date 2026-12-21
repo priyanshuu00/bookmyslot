@@ -25,6 +25,41 @@ const withHasBookings = (slot) => {
   return { ...rest, hasBookings: _count.bookings > 0 };
 };
 
+const todayDateOnly = () => {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+};
+
+const dayKey = (date) => date.toISOString().slice(0, 10);
+
+// Customers never see slots on blocked dates or beyond an org's advance booking window.
+const applyCustomerBookingRules = async (slots) => {
+  const organizationIds = [...new Set(slots.map((slot) => slot.organizationId).filter(Boolean))];
+  if (organizationIds.length === 0) return slots;
+
+  const [organizations, blockedDates] = await Promise.all([
+    prisma.organization.findMany({
+      where: { id: { in: organizationIds } },
+      select: { id: true, advanceBookingDays: true },
+    }),
+    prisma.blockedDate.findMany({
+      where: { organizationId: { in: organizationIds } },
+      select: { organizationId: true, date: true },
+    }),
+  ]);
+
+  const advanceDays = new Map(organizations.map((org) => [org.id, org.advanceBookingDays]));
+  const blocked = new Set(blockedDates.map((row) => `${row.organizationId}|${row.date}`));
+  const today = todayDateOnly().getTime();
+
+  return slots.filter((slot) => {
+    const days = advanceDays.get(slot.organizationId);
+    if (days === undefined) return true;
+    if (blocked.has(`${slot.organizationId}|${dayKey(slot.date)}`)) return false;
+    return slot.date.getTime() <= today + days * 24 * 60 * 60 * 1000;
+  });
+};
+
 const validationError = (res, parsed) =>
   res.status(400).json({
     message: 'Validation failed',
@@ -82,7 +117,8 @@ exports.listSlots = async (req, res) => {
         organization: { select: { id: true, name: true, category: true, city: true, address: true } },
       },
     });
-    res.status(200).json(slots.map(withHasBookings));
+    const visible = mine === 'true' ? slots : await applyCustomerBookingRules(slots);
+    res.status(200).json(visible.map(withHasBookings));
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
   }

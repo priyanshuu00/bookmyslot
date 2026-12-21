@@ -21,11 +21,17 @@ const timezoneOffsetMinutes = () => {
 };
 
 // slot.date is a date-only value and startTime/endTime are local HH:MM strings
-const slotWindow = (slot) => {
+const slotTimesUtc = (slot) => {
   const offsetMs = timezoneOffsetMinutes() * 60 * 1000;
   const day = slot.date.toISOString().slice(0, 10);
-  const startUtc = new Date(Date.parse(`${day}T${slot.startTime}:00.000Z`) - offsetMs);
-  const endUtc = new Date(Date.parse(`${day}T${slot.endTime}:00.000Z`) - offsetMs);
+  return {
+    startUtc: new Date(Date.parse(`${day}T${slot.startTime}:00.000Z`) - offsetMs),
+    endUtc: new Date(Date.parse(`${day}T${slot.endTime}:00.000Z`) - offsetMs),
+  };
+};
+
+const slotWindow = (slot) => {
+  const { startUtc, endUtc } = slotTimesUtc(slot);
   return {
     unlockAt: new Date(startUtc.getTime() - 5 * 60 * 1000),
     expiresAt: new Date(endUtc.getTime() + 15 * 60 * 1000),
@@ -101,6 +107,63 @@ exports.notifyBookingCancellation = async (bookingId) => {
   }
 };
 
+const orgAlertInclude = {
+  user: { select: { name: true, email: true } },
+  slot: {
+    include: {
+      organization: {
+        select: {
+          name: true,
+          notifyOnNewBooking: true,
+          notifyOnCancellation: true,
+          owner: { select: { email: true } },
+        },
+      },
+    },
+  },
+};
+
+const notifyOrgNewBooking = async (bookingId) => {
+  try {
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: orgAlertInclude,
+    });
+    const organization = booking?.slot.organization;
+    if (!organization || organization.notifyOnNewBooking !== true || !organization.owner?.email) return;
+    await emailService.sendOrgNewBookingAlertEmail({
+      to: organization.owner.email,
+      organizationName: organization.name,
+      customerName: booking.user.name,
+      customerEmail: booking.user.email,
+      ...slotDateTime(booking.slot),
+      mode: booking.slot.mode,
+    });
+  } catch (err) {
+    console.error('Organization new booking alert failed:', err.message);
+  }
+};
+
+const notifyOrgCancellation = async (bookingId) => {
+  try {
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: orgAlertInclude,
+    });
+    const organization = booking?.slot.organization;
+    if (!organization || organization.notifyOnCancellation !== true || !organization.owner?.email) return;
+    await emailService.sendOrgCancellationAlertEmail({
+      to: organization.owner.email,
+      organizationName: organization.name,
+      customerName: booking.user.name,
+      customerEmail: booking.user.email,
+      ...slotDateTime(booking.slot),
+    });
+  } catch (err) {
+    console.error('Organization cancellation alert failed:', err.message);
+  }
+};
+
 const httpError = (status, message) => {
   const err = new Error(message);
   err.status = status;
@@ -128,9 +191,42 @@ exports.createBooking = async (req, res) => {
 
   try {
     const booking = await prisma.$transaction(async (tx) => {
-      const slot = await tx.appointmentSlot.findUnique({ where: { id: slotId } });
+      const slot = await tx.appointmentSlot.findUnique({
+        where: { id: slotId },
+        include: {
+          organization: {
+            select: {
+              id: true,
+              advanceBookingDays: true,
+              notifyOnNewBooking: true,
+              owner: { select: { email: true } },
+            },
+          },
+        },
+      });
       if (!slot) throw httpError(404, 'Slot not found');
       if (slot.status !== 'AVAILABLE') throw httpError(409, 'Slot is already booked');
+
+      if (slot.organization) {
+        const blocked = await tx.blockedDate.findUnique({
+          where: {
+            organizationId_date: {
+              organizationId: slot.organization.id,
+              date: slot.date.toISOString().slice(0, 10),
+            },
+          },
+        });
+        if (blocked) throw httpError(400, 'This date is unavailable for booking.');
+
+        const lastBookableDay =
+          today().getTime() + slot.organization.advanceBookingDays * 24 * 60 * 60 * 1000;
+        if (slot.date.getTime() > lastBookableDay) {
+          throw httpError(
+            400,
+            `Bookings can only be made up to ${slot.organization.advanceBookingDays} days in advance.`
+          );
+        }
+      }
 
       await tx.appointmentSlot.update({ where: { id: slotId }, data: { status: 'BOOKED' } });
       return tx.booking.create({
@@ -146,6 +242,7 @@ exports.createBooking = async (req, res) => {
     });
 
     exports.notifyBookingConfirmation(booking.id);
+    notifyOrgNewBooking(booking.id);
     res.status(201).json(publicBooking(booking));
   } catch (err) {
     if (err.status) return res.status(err.status).json({ message: err.message });
@@ -164,13 +261,29 @@ exports.cancelBooking = async (req, res) => {
 
   try {
     const booking = await prisma.$transaction(async (tx) => {
-      const existing = await tx.booking.findUnique({ where: { id } });
+      const existing = await tx.booking.findUnique({
+        where: { id },
+        include: {
+          slot: { include: { organization: { select: { cancellationCutoffHours: true } } } },
+        },
+      });
       if (!existing) throw httpError(404, 'Booking not found');
       if (existing.userId !== req.user.userId && req.user.role !== 'ADMIN') {
         throw httpError(403, 'You can only cancel your own bookings');
       }
       if (existing.status !== 'CONFIRMED') {
         throw httpError(400, 'Booking is already cancelled');
+      }
+
+      const cutoffHours = existing.slot.organization?.cancellationCutoffHours ?? 0;
+      if (cutoffHours > 0) {
+        const { startUtc } = slotTimesUtc(existing.slot);
+        if (startUtc.getTime() - Date.now() < cutoffHours * 60 * 60 * 1000) {
+          throw httpError(
+            400,
+            `Cancellations must be made at least ${cutoffHours} hours before the appointment.`
+          );
+        }
       }
 
       await tx.appointmentSlot.update({
@@ -185,6 +298,7 @@ exports.cancelBooking = async (req, res) => {
     });
 
     exports.notifyBookingCancellation(booking.id);
+    notifyOrgCancellation(booking.id);
     res.status(200).json(booking);
   } catch (err) {
     if (err.status) return res.status(err.status).json({ message: err.message });

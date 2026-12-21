@@ -113,3 +113,66 @@ exports.sendBookingCancellationEmail = async ({
     text,
   });
 };
+
+exports.sendOrgNewBookingAlertEmail = async ({
+  to,
+  organizationName,
+  customerName,
+  customerEmail,
+  date,
+  startTime,
+  endTime,
+  mode,
+}) => {
+  const business = organizationName || 'BookMySlot';
+  const modeLabel = mode === 'ONLINE' ? 'Online video session' : 'In person';
+
+  const text = [
+    `Hi ${business},`,
+    '',
+    'You have a new booking.',
+    '',
+    `Customer: ${customerName || 'Customer'} (${customerEmail})`,
+    `Date: ${date}`,
+    `Time: ${startTime} - ${endTime}`,
+    `Mode: ${modeLabel}`,
+    '',
+    'BookMySlot',
+  ].join('\n');
+
+  await sendEmail({
+    to,
+    subject: `New booking — ${business} (${date} at ${startTime})`,
+    text,
+  });
+};
+
+exports.sendOrgCancellationAlertEmail = async ({
+  to,
+  organizationName,
+  customerName,
+  customerEmail,
+  date,
+  startTime,
+  endTime,
+}) => {
+  const business = organizationName || 'BookMySlot';
+
+  const text = [
+    `Hi ${business},`,
+    '',
+    'A booking has been cancelled and the slot is available again.',
+    '',
+    `Customer: ${customerName || 'Customer'} (${customerEmail})`,
+    `Date: ${date}`,
+    `Time: ${startTime} - ${endTime}`,
+    '',
+    'BookMySlot',
+  ].join('\n');
+
+  await sendEmail({
+    to,
+    subject: `Booking cancelled — ${business} (${date} at ${startTime})`,
+    text,
+  });
+};
