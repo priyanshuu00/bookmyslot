@@ -41,6 +41,12 @@ enum OtpPurpose {
   RESET_PASSWORD
 }
 
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+}
+
 enum OrganizationCategory {
   CLINIC
   SALON
@@ -60,6 +66,8 @@ model User {
   emailNotifications Boolean @default(true)
   createdAt       DateTime  @default(now())
   bookings        Booking[]
+  waitlistEntries WaitlistEntry[]
+  slotOffers      SlotOffer[]
   organization    Organization?
 }
 
@@ -85,6 +93,7 @@ model Organization {
   owner       User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   slots       AppointmentSlot[]
   blockedDates BlockedDate[]
+  waitlistEntries WaitlistEntry[]
 }
 
 model BlockedDate {
@@ -124,6 +133,7 @@ model AppointmentSlot {
   createdAt      DateTime     @default(now())
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   bookings       Booking[]
+  slotOffers     SlotOffer[]
 
   @@index([organizationId, date])
 }
@@ -138,7 +148,36 @@ model Booking {
   checkedInAt DateTime?
   completedAt DateTime?
   noShowAt    DateTime?
+  confirmedArrivalAt DateTime?
+  rescheduledCount Int      @default(0)
   createdAt   DateTime      @default(now())
   user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   slot        AppointmentSlot @relation(fields: [slotId], references: [id], onDelete: Restrict)
+}
+
+model WaitlistEntry {
+  id             Int          @id @default(autoincrement())
+  userId         Int
+  organizationId Int
+  date           DateTime     @db.Date
+  createdAt      DateTime     @default(now())
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId, date])
+  @@index([organizationId, date])
+}
+
+model SlotOffer {
+  id        Int         @id @default(autoincrement())
+  slotId    Int
+  userId    Int
+  status    OfferStatus @default(PENDING)
+  expiresAt DateTime
+  createdAt DateTime    @default(now())
+  slot      AppointmentSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([slotId, status])
+  @@index([userId, status])
 }

@@ -190,3 +190,78 @@ exports.sendOrgCancellationAlertEmail = async ({
     text,
   });
 };
+
+exports.sendBookingRescheduledEmail = async ({
+  to,
+  name,
+  organizationName,
+  oldDate,
+  oldStartTime,
+  newDate,
+  newStartTime,
+  newEndTime,
+  mode,
+  address,
+  serviceName,
+  price,
+}) => {
+  const business = organizationName || 'BookMySlot';
+  const modeDetails =
+    mode === 'ONLINE'
+      ? 'Online Video Session — your private meeting link unlocks 5 minutes before the appointment inside BookMySlot'
+      : `Address: ${address || 'See your booking in the app'}\nShow your QR ticket in the app`;
+
+  const text = [
+    greeting(name),
+    '',
+    `Your booking with ${business} has been rescheduled.`,
+    '',
+    `Previous: ${oldDate} at ${oldStartTime}`,
+    `New: ${newDate} at ${newStartTime} - ${newEndTime}`,
+    ...serviceDetails(serviceName, price),
+    `Business: ${business}`,
+    '',
+    modeDetails,
+    '',
+    'BookMySlot',
+  ].join('\n');
+
+  await sendEmail({
+    to,
+    name,
+    subject: `Booking Rescheduled — ${business} (${newDate} at ${newStartTime})`,
+    text,
+  });
+};
+
+exports.sendOrgRescheduleAlertEmail = async ({
+  to,
+  organizationName,
+  customerName,
+  customerEmail,
+  oldDate,
+  oldStartTime,
+  newDate,
+  newStartTime,
+  newEndTime,
+}) => {
+  const business = organizationName || 'BookMySlot';
+
+  const text = [
+    `Hi ${business},`,
+    '',
+    'A booking has been rescheduled.',
+    '',
+    `Customer: ${customerName || 'Customer'} (${customerEmail})`,
+    `Previous: ${oldDate} at ${oldStartTime}`,
+    `New: ${newDate} at ${newStartTime} - ${newEndTime}`,
+    '',
+    'BookMySlot',
+  ].join('\n');
+
+  await sendEmail({
+    to,
+    subject: `Booking rescheduled — ${business} (${newDate} at ${newStartTime})`,
+    text,
+  });
+};

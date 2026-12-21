@@ -2,9 +2,14 @@ const crypto = require('crypto');
 const { z } = require('zod');
 const prisma = require('../db');
 const emailService = require('../utils/emailService');
+const offerService = require('../utils/offerService');
 
 const createBookingSchema = z.object({
   slotId: z.number().int().positive(),
+});
+
+const rescheduleBookingSchema = z.object({
+  newSlotId: z.number().int().positive(),
 });
 
 const checkInSchema = z.object({
@@ -306,6 +311,227 @@ exports.cancelBooking = async (req, res) => {
     res.status(200).json(booking);
   } catch (err) {
     if (err.status) return res.status(err.status).json({ message: err.message });
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+const notifyBookingRescheduled = ({ oldSlot, newSlot, user, organization }) => {
+  (async () => {
+    try {
+      await offerService.offerSlotToNextInLine(oldSlot.id);
+    } catch (err) {
+      console.error('Waitlist rollover failed:', err.message);
+    }
+
+    try {
+      if (user.emailNotifications === true) {
+        await emailService.sendBookingRescheduledEmail({
+          to: user.email,
+          name: user.name,
+          organizationName: organization?.name,
+          oldDate: oldSlot.date.toISOString().slice(0, 10),
+          oldStartTime: oldSlot.startTime,
+          newDate: newSlot.date.toISOString().slice(0, 10),
+          newStartTime: newSlot.startTime,
+          newEndTime: newSlot.endTime,
+          mode: newSlot.mode,
+          address: organization?.address,
+          serviceName: newSlot.serviceName,
+          price: newSlot.price,
+        });
+      }
+    } catch (err) {
+      console.error('Booking rescheduled email failed:', err.message);
+    }
+
+    try {
+      const notifyOrg =
+        organization?.notifyOnNewBooking === true || organization?.notifyOnCancellation === true;
+      if (notifyOrg && organization.owner?.email) {
+        await emailService.sendOrgRescheduleAlertEmail({
+          to: organization.owner.email,
+          organizationName: organization.name,
+          customerName: user.name,
+          customerEmail: user.email,
+          oldDate: oldSlot.date.toISOString().slice(0, 10),
+          oldStartTime: oldSlot.startTime,
+          newDate: newSlot.date.toISOString().slice(0, 10),
+          newStartTime: newSlot.startTime,
+          newEndTime: newSlot.endTime,
+        });
+      }
+    } catch (err) {
+      console.error('Organization reschedule alert failed:', err.message);
+    }
+  })();
+};
+
+exports.rescheduleBooking = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ message: 'Invalid booking id' });
+  }
+
+  const parsed = rescheduleBookingSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      message: 'Validation failed',
+      errors: parsed.error.issues.map((issue) => ({
+        path: issue.path.join('.'),
+        message: issue.message,
+      })),
+    });
+  }
+
+  const { newSlotId } = parsed.data;
+
+  try {
+    await offerService.expireStaleOffersAndRollover();
+
+    const result = await prisma.$transaction(async (tx) => {
+      const booking = await tx.booking.findUnique({
+        where: { id },
+        include: {
+          slot: {
+            include: {
+              organization: { include: { owner: { select: { email: true } } } },
+            },
+          },
+          user: { select: { id: true, name: true, email: true, emailNotifications: true } },
+        },
+      });
+      if (!booking) throw httpError(404, 'Booking not found');
+      if (booking.userId !== req.user.userId) {
+        throw httpError(403, 'You can only reschedule your own bookings');
+      }
+      if (booking.status !== 'CONFIRMED') {
+        throw httpError(400, 'Only confirmed bookings can be rescheduled');
+      }
+      if (booking.rescheduledCount >= 2) {
+        throw httpError(400, 'This booking has reached the maximum of 2 reschedules');
+      }
+      if (newSlotId === booking.slotId) {
+        throw httpError(400, 'Please select a different time slot');
+      }
+
+      const organization = booking.slot.organization;
+      const cutoffHours = organization?.cancellationCutoffHours ?? 0;
+      if (cutoffHours > 0) {
+        const { startUtc } = slotTimesUtc(booking.slot);
+        if (startUtc.getTime() - Date.now() < cutoffHours * 60 * 60 * 1000) {
+          throw httpError(
+            400,
+            `Rescheduling must be done at least ${cutoffHours} hours before the appointment.`
+          );
+        }
+      }
+
+      const newSlot = await tx.appointmentSlot.findUnique({ where: { id: newSlotId } });
+      if (!newSlot) throw httpError(404, 'Slot not found');
+      if (newSlot.organizationId !== booking.slot.organizationId) {
+        throw httpError(400, 'You can only reschedule to another slot in the same organization');
+      }
+      if (newSlot.status !== 'AVAILABLE') {
+        throw httpError(409, 'Selected slot is no longer available');
+      }
+
+      if (organization) {
+        const blocked = await tx.blockedDate.findUnique({
+          where: {
+            organizationId_date: {
+              organizationId: organization.id,
+              date: newSlot.date.toISOString().slice(0, 10),
+            },
+          },
+        });
+        if (blocked) throw httpError(400, 'This date is unavailable for booking');
+
+        const lastBookableDay =
+          today().getTime() + organization.advanceBookingDays * 24 * 60 * 60 * 1000;
+        if (newSlot.date.getTime() > lastBookableDay) {
+          throw httpError(
+            400,
+            `Bookings can only be made up to ${organization.advanceBookingDays} days in advance.`
+          );
+        }
+      }
+
+      const now = new Date();
+      const activeOffer = await tx.slotOffer.findFirst({
+        where: {
+          slotId: newSlotId,
+          status: 'PENDING',
+          expiresAt: { gt: now },
+          userId: { not: req.user.userId },
+        },
+      });
+      if (activeOffer) {
+        throw httpError(409, 'This slot is currently reserved for a waitlisted customer');
+      }
+
+      const { startUtc } = slotTimesUtc(newSlot);
+      if (startUtc.getTime() <= now.getTime()) {
+        throw httpError(400, 'Selected slot is in the past');
+      }
+
+      const oldSlotUpdated = await tx.appointmentSlot.updateMany({
+        where: { id: booking.slotId, status: 'BOOKED' },
+        data: { status: 'AVAILABLE' },
+      });
+      if (oldSlotUpdated.count !== 1) {
+        throw httpError(409, 'This booking slot is no longer active');
+      }
+
+      const newSlotUpdated = await tx.appointmentSlot.updateMany({
+        where: { id: newSlotId, status: 'AVAILABLE' },
+        data: { status: 'BOOKED' },
+      });
+      if (newSlotUpdated.count !== 1) {
+        throw httpError(409, 'Selected slot is no longer available');
+      }
+
+      const updated = await tx.booking.update({
+        where: { id },
+        data: {
+          slotId: newSlotId,
+          rescheduledCount: { increment: 1 },
+          confirmedArrivalAt: null,
+          meetingUrl: newSlot.mode === 'ONLINE' ? newMeetingUrl() : null,
+        },
+        include: { slot: slotInclude },
+      });
+
+      await tx.slotOffer.updateMany({
+        where: {
+          slotId: newSlotId,
+          userId: req.user.userId,
+          status: 'PENDING',
+          expiresAt: { gt: now },
+        },
+        data: { status: 'ACCEPTED' },
+      });
+
+      return {
+        booking: updated,
+        oldSlot: booking.slot,
+        newSlot,
+        user: booking.user,
+        organization,
+      };
+    });
+
+    notifyBookingRescheduled(result);
+
+    res.status(200).json({
+      message: 'Appointment rescheduled successfully',
+      booking: publicBooking(result.booking),
+    });
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ message: err.message });
+    if (err.code === 'P2002') {
+      return res.status(409).json({ message: 'Selected slot is already booked' });
+    }
+    console.error(err);
     res.status(500).json({ message: 'Server error' });
   }
 };
