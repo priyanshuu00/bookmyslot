@@ -28,9 +28,12 @@ class ApiClient {
         },
         onError: (error, handler) async {
           final path = error.requestOptions.path;
+          // A wrong current password on change-password is a 401 too, but it
+          // must surface as a form error rather than signing the user out.
           final isAuthAttempt =
               path.endsWith('/api/auth/login') ||
-              path.endsWith('/api/auth/register');
+              path.endsWith('/api/auth/register') ||
+              path.endsWith('/api/auth/change-password');
           if (error.response?.statusCode == 401 && !isAuthAttempt) {
             await clearToken();
             onUnauthorized?.call();

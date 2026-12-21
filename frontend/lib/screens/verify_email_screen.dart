@@ -13,11 +13,13 @@ class VerifyEmailScreen extends StatefulWidget {
   const VerifyEmailScreen({
     super.key,
     required this.email,
-    this.isOrganizationSignup = false,
+    this.isBusinessSignup = false,
   });
 
   final String email;
-  final bool isOrganizationSignup;
+
+  /// Sends new business accounts to organization setup after verification.
+  final bool isBusinessSignup;
 
   @override
   State<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
@@ -68,12 +70,12 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       _verifying = true;
     });
     try {
-      await context.read<AuthProvider>().verifyEmail(
+      final user = await context.read<AuthProvider>().verifyEmail(
         email: widget.email,
         code: _codeController.text.trim(),
       );
       if (!mounted) return;
-      if (widget.isOrganizationSignup) {
+      if (widget.isBusinessSignup && user.organization == null) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(
             builder: (_) => const RegisterBusinessScreen(isOnboarding: true),
@@ -81,7 +83,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
         );
         return;
       }
-      // AuthGate beneath already shows HomeScreen; clear this pushed route.
+      // AuthGate beneath already shows the user's home; clear pushed routes.
       Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (error) {
       if (!mounted) return;

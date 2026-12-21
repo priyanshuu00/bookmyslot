@@ -615,6 +615,41 @@ class FakeBackend implements HttpClientAdapter {
       return _json(200, _publicUser(user));
     }
 
+    if (path == '/api/auth/me' && method == 'PATCH') {
+      final name = body['name'];
+      if (name is! String || name.trim().length < 2) {
+        return _validationError([
+          {'path': 'name', 'message': 'Name must be at least 2 characters'},
+        ]);
+      }
+      user['name'] = name.trim();
+      return _json(200, {'user': _publicUser(user)});
+    }
+
+    if (path == '/api/auth/change-password' && method == 'POST') {
+      final current = body['currentPassword'];
+      final next = body['newPassword'];
+      final errors = <Map<String, String>>[];
+      if (current is! String || current.isEmpty) {
+        errors.add({
+          'path': 'currentPassword',
+          'message': 'Current password is required',
+        });
+      }
+      if (next is! String || next.length < 6) {
+        errors.add({
+          'path': 'newPassword',
+          'message': 'New password must be at least 6 characters',
+        });
+      }
+      if (errors.isNotEmpty) return _validationError(errors);
+      if (user['password'] != current) {
+        return _error(401, 'Current password is incorrect');
+      }
+      user['password'] = next;
+      return _json(200, {'message': 'Password updated'});
+    }
+
     if (path == '/api/auth/preferences' && method == 'PATCH') {
       final enabled = body['emailNotifications'];
       if (enabled is! bool) {

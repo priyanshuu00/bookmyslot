@@ -235,6 +235,20 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                       child: const Text('New here? Create an account'),
                     ),
+                    TextButton(
+                      onPressed: isLoading
+                          ? null
+                          : () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const RegisterScreen(
+                                  initialIsBusiness: true,
+                                ),
+                              ),
+                            ),
+                      child: const Text(
+                        'Own a business? Register your organization',
+                      ),
+                    ),
                   ],
                 ),
               ),

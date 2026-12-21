@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../models/booking_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/booking_provider.dart';
+import '../providers/theme_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
 import '../widgets/error_banner.dart';
@@ -123,10 +124,11 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
 
   Future<void> _confirmCancel(Booking booking) async {
     final slot = booking.slot;
+    final use24Hour = context.read<ThemeProvider>().use24HourFormat;
     final details = slot == null
         ? 'This frees the slot for someone else. This cannot be undone.'
         : '${formatSlotDate(slot.date)}, '
-              '${formatTimeRange(slot.startTime, slot.endTime)}\n\n'
+              '${formatTimeRange(slot.startTime, slot.endTime, use24Hour: use24Hour)}\n\n'
               'This frees the slot for someone else. This cannot be undone.';
     final confirmed = await showDialog<bool>(
       context: context,
@@ -365,6 +367,7 @@ class _BookingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final slot = booking.slot;
+    final use24Hour = context.watch<ThemeProvider>().use24HourFormat;
 
     return Card(
       child: Padding(
@@ -389,7 +392,11 @@ class _BookingCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              formatTimeRange(slot.startTime, slot.endTime),
+                              formatTimeRange(
+                                slot.startTime,
+                                slot.endTime,
+                                use24Hour: use24Hour,
+                              ),
                               style: textTheme.titleMedium,
                             ),
                             const SizedBox(height: AppSpacing.sm),

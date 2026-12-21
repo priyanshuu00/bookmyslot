@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../models/slot_model.dart';
+import '../providers/theme_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
 import 'session_mode_badge.dart';
@@ -23,6 +25,7 @@ class SlotCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
+    final use24Hour = context.watch<ThemeProvider>().use24HourFormat;
 
     return Card(
       child: InkWell(
@@ -50,7 +53,11 @@ class SlotCard extends StatelessWidget {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                formatTimeRange(slot.startTime, slot.endTime),
+                                formatTimeRange(
+                                  slot.startTime,
+                                  slot.endTime,
+                                  use24Hour: use24Hour,
+                                ),
                                 style: textTheme.titleMedium,
                               ),
                             ),

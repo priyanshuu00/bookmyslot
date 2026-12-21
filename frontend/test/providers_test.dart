@@ -54,6 +54,58 @@ void main() {
 
       await restored.setMode(ThemeMode.system);
       expect(restored.mode, ThemeMode.system);
+
+      expect(restored.use24HourFormat, isFalse);
+      await restored.setUse24HourFormat(true);
+      final formatRestored = ThemeProvider();
+      await formatRestored.load();
+      expect(formatRestored.use24HourFormat, isTrue);
+      await formatRestored.setUse24HourFormat(false);
+      expect(formatRestored.use24HourFormat, isFalse);
+    });
+
+    test('updateProfile and changePassword update auth and backend', () async {
+      await auth.login('aarav@example.com', 'password123');
+
+      final updated = await auth.updateProfile(name: 'Aarav Sharma Jr');
+      expect(updated.name, 'Aarav Sharma Jr');
+      expect(auth.user?.name, 'Aarav Sharma Jr');
+      expect(backend.users.first['name'], 'Aarav Sharma Jr');
+      expect(
+        backend.requests.any(
+          (r) => r.startsWith('PATCH') && r.contains('/api/auth/me'),
+        ),
+        isTrue,
+      );
+
+      await expectLater(
+        auth.changePassword(
+          currentPassword: 'wrong-password',
+          newPassword: 'newsecret1',
+        ),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'message',
+            contains('Current password is incorrect'),
+          ),
+        ),
+      );
+      expect(auth.isLoggedIn, isTrue);
+      expect(await testApiClientKeepingStorage(backend).readToken(), isNotNull);
+
+      await auth.changePassword(
+        currentPassword: 'password123',
+        newPassword: 'newsecret1',
+      );
+      expect(backend.users.first['password'], 'newsecret1');
+      expect(
+        backend.requests.any(
+          (r) =>
+              r.startsWith('POST') && r.contains('/api/auth/change-password'),
+        ),
+        isTrue,
+      );
     });
 
     test('login stores token for USER/ADMIN and logout clears it', () async {

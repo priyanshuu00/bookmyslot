@@ -231,6 +231,44 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// PATCH `/api/auth/me` with `{ name }`
+  Future<User> updateProfile({required String name}) async {
+    try {
+      final response = await _api.dio.patch(
+        '/api/auth/me',
+        data: {'name': name.trim()},
+      );
+      final data = Map<String, dynamic>.from(response.data as Map);
+      final rawUser = data['user'] is Map
+          ? Map<String, dynamic>.from(data['user'] as Map)
+          : data;
+      final current = _user;
+      final user = current == null
+          ? User.fromJson(rawUser)
+          : User.fromJson({...current.toJson(), ...rawUser});
+      _user = user;
+      notifyListeners();
+      return user;
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    }
+  }
+
+  /// POST `/api/auth/change-password`
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    try {
+      await _api.dio.post(
+        '/api/auth/change-password',
+        data: {'currentPassword': currentPassword, 'newPassword': newPassword},
+      );
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    }
+  }
+
   Future<User> _completeAuthentication(Object? rawData) async {
     final data = Map<String, dynamic>.from(rawData as Map);
     final token = data['token'] as String?;

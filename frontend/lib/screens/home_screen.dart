@@ -10,6 +10,7 @@ import '../providers/auth_provider.dart';
 import '../providers/booking_provider.dart';
 import '../providers/organization_provider.dart';
 import '../providers/slot_provider.dart';
+import '../providers/theme_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
 import '../widgets/error_banner.dart';
@@ -17,13 +18,12 @@ import '../widgets/recommended_slot_card.dart';
 import '../widgets/session_mode_badge.dart';
 import '../widgets/skeleton_box.dart';
 import '../widgets/status_badge.dart';
-import '../widgets/theme_mode_button.dart';
 import 'available_slots_screen.dart';
 import 'booking_history_screen.dart';
 import 'meeting_access_screen.dart';
 import 'organization_detail_screen.dart';
 import 'qr_ticket_screen.dart';
-import 'register_business_screen.dart';
+import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -173,19 +173,16 @@ class _HomeScreenState extends State<HomeScreen> {
     ]);
   }
 
-  Future<void> _openRegisterBusiness() async {
-    HapticFeedback.lightImpact();
-    await Navigator.of(context).push(
-      MaterialPageRoute<OrganizationModel>(
-        builder: (_) => const RegisterBusinessScreen(),
-      ),
-    );
-  }
-
   void _selectCategory(OrganizationCategory? category) {
     HapticFeedback.lightImpact();
     setState(() => _category = category);
     _loadOrganizations(category: category);
+  }
+
+  Future<void> _openSettings() async {
+    HapticFeedback.lightImpact();
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
   }
 
   @override
@@ -195,6 +192,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final slotProvider = context.watch<SlotProvider>();
     final organizationProvider = context.watch<OrganizationProvider>();
     final organizations = organizationProvider.organizations;
+    final use24Hour = context.watch<ThemeProvider>().use24HourFormat;
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final firstName = _firstName(user);
@@ -203,10 +201,10 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('BookMySlot'),
         actions: [
-          const ThemeModeButton(),
-          TextButton(
-            onPressed: () => context.read<AuthProvider>().logout(),
-            child: const Text('Sign out'),
+          IconButton(
+            tooltip: 'Settings',
+            onPressed: _openSettings,
+            icon: const Icon(Icons.settings_outlined),
           ),
           const SizedBox(width: AppSpacing.sm),
         ],
@@ -244,6 +242,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     _buildNextAppointmentCard(
                       textTheme,
                       scheme,
+                      use24Hour: use24Hour,
                       onOpenBookings: () => _open(const BookingHistoryScreen()),
                     ),
                     const SizedBox(height: AppSpacing.lg),
@@ -344,23 +343,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              minimumSize: const Size(0, 40),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            onPressed: _openRegisterBusiness,
-            child: const Text(
-              'List Your Business',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
         ),
       ],
     );
@@ -491,6 +473,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildNextAppointmentCard(
     TextTheme textTheme,
     ColorScheme scheme, {
+    required bool use24Hour,
     required VoidCallback onOpenBookings,
   }) {
     if (_loading) {
@@ -631,7 +614,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  formatTimeRange(slot.startTime, slot.endTime),
+                  formatTimeRange(
+                    slot.startTime,
+                    slot.endTime,
+                    use24Hour: use24Hour,
+                  ),
                   style: textTheme.headlineMedium?.copyWith(
                     color: scheme.onPrimaryContainer,
                   ),

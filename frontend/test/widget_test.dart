@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:frontend/main.dart';
 import 'package:frontend/models/organization_model.dart';
@@ -113,6 +114,10 @@ void main() {
     expect(find.text('Password'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);
     expect(find.text('New here? Create an account'), findsOneWidget);
+    expect(
+      find.text('Own a business? Register your organization'),
+      findsOneWidget,
+    );
     expect(find.text('User'), findsNothing);
     expect(find.text('Admin'), findsNothing);
     expect(find.text('Demo access'), findsNothing);
@@ -206,25 +211,32 @@ void main() {
       await tester.tap(find.text('New here? Create an account'));
       await tester.pumpAndSettle();
 
+      final roleToggle = find.byKey(const ValueKey('register-role-toggle'));
+      expect(roleToggle, findsOneWidget);
       expect(find.text('Customer'), findsOneWidget);
-      expect(find.text('Book appointments'), findsOneWidget);
-      expect(find.text('Organization'), findsOneWidget);
-      expect(find.text('Manage your business slots'), findsOneWidget);
+      expect(find.text('Business'), findsOneWidget);
+      expect(
+        find.text('Book appointments with local & online providers.'),
+        findsOneWidget,
+      );
       expect(
         find.widgetWithText(FilledButton, 'Create account'),
         findsOneWidget,
       );
 
-      final orgRole = find.byKey(const ValueKey('register-role-organization'));
-      await tester.ensureVisible(orgRole);
-      await tester.tap(orgRole);
+      final businessSegment = find.descendant(
+        of: roleToggle,
+        matching: find.text('Business'),
+      );
+      await tester.ensureVisible(businessSegment);
+      await tester.tap(businessSegment);
       await tester.pumpAndSettle();
       expect(
-        find.widgetWithText(FilledButton, 'Continue as Organization'),
+        find.widgetWithText(FilledButton, 'Continue as Business'),
         findsOneWidget,
       );
       expect(
-        find.textContaining('set up your organization profile'),
+        find.text('Create your organization account and manage slots.'),
         findsOneWidget,
       );
 
@@ -234,7 +246,7 @@ void main() {
       await tester.enterText(fields.at(2), 'secret1');
       final continueButton = find.widgetWithText(
         FilledButton,
-        'Continue as Organization',
+        'Continue as Business',
       );
       await tester.ensureVisible(continueButton);
       await tester.pumpAndSettle();
@@ -419,7 +431,15 @@ void main() {
     expect(find.text('Hello, Aarav'), findsOneWidget);
     expect(find.text('Next appointment'), findsOneWidget);
 
-    await tester.tap(find.text('Sign out'));
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final signOut = find.byKey(const ValueKey('settings-sign-out'));
+    await tester.ensureVisible(signOut);
+    await tester.pumpAndSettle();
+    await tester.tap(signOut);
+    await tester.pumpAndSettle();
+    expect(find.text('Sign out of BookMySlot?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Sign out'));
     await tester.pumpAndSettle();
     expect(find.text('Welcome back'), findsOneWidget);
 
@@ -437,33 +457,33 @@ void main() {
   ) async {
     final backend = FakeBackend();
     await _signInAs(tester, backend);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
 
     MaterialApp app() => tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app().themeMode, ThemeMode.light);
 
     Future<void> selectMode(String label) async {
-      await tester.tap(find.byTooltip('Theme mode'));
+      final appearance = find.text('Appearance');
+      await tester.ensureVisible(appearance);
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.ancestor(
-          of: find.text(label),
-          matching: find.byType(CheckedPopupMenuItem<ThemeMode>),
-        ),
-      );
+      await tester.tap(appearance);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
       await tester.pumpAndSettle();
     }
 
     await selectMode('Dark');
     expect(app().themeMode, ThemeMode.dark);
     expect(
-      Theme.of(tester.element(find.text('Hello, Aarav'))).brightness,
+      Theme.of(tester.element(find.text('Settings'))).brightness,
       Brightness.dark,
     );
 
     await selectMode('Light');
     expect(app().themeMode, ThemeMode.light);
     expect(
-      Theme.of(tester.element(find.text('Hello, Aarav'))).brightness,
+      Theme.of(tester.element(find.text('Settings'))).brightness,
       Brightness.light,
     );
 
@@ -533,7 +553,7 @@ void main() {
 
     final slotCardTime = find.descendant(
       of: find.byType(SlotCard),
-      matching: find.text('09:00 – 10:00'),
+      matching: find.text('9:00 AM – 10:00 AM'),
     );
     await tester.ensureVisible(slotCardTime);
     await tester.tap(slotCardTime);
@@ -547,14 +567,14 @@ void main() {
       find.text('Booking confirmed. Find it under My Bookings.'),
       findsOneWidget,
     );
-    expect(find.text('09:00 – 10:00'), findsOneWidget);
+    expect(find.text('9:00 AM – 10:00 AM'), findsOneWidget);
 
     await tester.tap(_outlinedButtonWithText('Cancel booking').first);
     await tester.pumpAndSettle();
     expect(find.text('Cancel this booking?'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, 'Cancel booking'));
     await tester.pumpAndSettle();
-    expect(find.text('09:00 – 10:00'), findsNothing);
+    expect(find.text('9:00 AM – 10:00 AM'), findsNothing);
     expect(
       find.text('Booking cancelled. The slot is available again.'),
       findsOneWidget,
@@ -562,7 +582,7 @@ void main() {
 
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
-    expect(find.text('09:00 – 10:00'), findsOneWidget);
+    expect(find.text('9:00 AM – 10:00 AM'), findsOneWidget);
     expect(find.text('Cancelled'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
@@ -849,7 +869,7 @@ void main() {
     expect(find.text('Slot manager'), findsOneWidget);
 
     final bookedCard = find.ancestor(
-      of: find.text('11:00 – 12:00'),
+      of: find.text('11:00 AM – 12:00 PM'),
       matching: find.byType(SlotCard),
     );
     expect(
@@ -868,7 +888,7 @@ void main() {
     );
 
     final historyCard = find.ancestor(
-      of: find.text('14:00 – 15:00'),
+      of: find.text('2:00 PM – 3:00 PM'),
       matching: find.byType(SlotCard),
     );
     expect(
@@ -896,7 +916,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final freeCard = find.ancestor(
-      of: find.text('09:00 – 10:00'),
+      of: find.text('9:00 AM – 10:00 AM'),
       matching: find.byType(SlotCard),
     );
     await tester.ensureVisible(
@@ -909,7 +929,7 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Delete slot'));
     await tester.pumpAndSettle();
     expect(find.text('Slot deleted.'), findsOneWidget);
-    expect(find.text('09:00 – 10:00'), findsNothing);
+    expect(find.text('9:00 AM – 10:00 AM'), findsNothing);
 
     await _openAdminTab(tester, 'Bookings');
     expect(find.widgetWithText(AppBar, 'Bookings'), findsOneWidget);
@@ -1206,7 +1226,7 @@ void main() {
     },
   );
 
-  testWidgets('User lists a business and transitions to Admin Home', (
+  testWidgets('Customer HomeScreen hides the business onboarding entry', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -1216,62 +1236,129 @@ void main() {
     final backend = FakeBackend();
     await _signInAs(tester, backend);
 
-    await tester.ensureVisible(find.text('List Your Business'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('List Your Business'));
-    await tester.pumpAndSettle();
-    expect(find.text('Create your business profile'), findsOneWidget);
-
-    final createButton = find.widgetWithText(FilledButton, 'Create business');
-    await tester.ensureVisible(createButton);
-    await tester.pumpAndSettle();
-    await tester.tap(createButton);
-    await tester.pumpAndSettle();
-    expect(find.text('Business name is required'), findsOneWidget);
-    expect(find.text('Select a category'), findsWidgets);
-    expect(find.text('City is required'), findsOneWidget);
-    expect(find.text('Address is required'), findsOneWidget);
-
-    await _fillBusinessForm(
-      tester,
-      name: 'Bright Dental Clinic',
-      category: 'CLINIC',
-      city: 'Mumbai',
-      address: '22 Marine Drive',
-      phone: '+91 90000 00000',
-      description: 'Gentle dental care.',
-    );
-    await tester.ensureVisible(createButton);
-    await tester.pumpAndSettle();
-    await tester.tap(createButton);
-    await tester.pumpAndSettle();
-
-    expect(find.widgetWithText(AppBar, 'Dashboard'), findsOneWidget);
-    expect(find.text('Bright Dental Clinic'), findsOneWidget);
-    expect(find.text('CLINIC'), findsOneWidget);
-    expect(find.text('Create Slot'), findsOneWidget);
+    expect(find.text('Hello, Aarav'), findsOneWidget);
     expect(find.text('List Your Business'), findsNothing);
+    expect(find.text('Available Slots'), findsOneWidget);
+    expect(find.text('Search & Discover'), findsOneWidget);
+    expect(find.byTooltip('Settings'), findsOneWidget);
+    expect(find.text('Sign out'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
-    await _openAdminTab(tester, 'Business');
-    expect(find.text('Edit Business Profile'), findsOneWidget);
-    expect(find.text('Mumbai'), findsOneWidget);
-    expect(find.text('22 Marine Drive'), findsOneWidget);
-    expect(find.text('Gentle dental care.'), findsOneWidget);
-    expect(backend.users.firstWhere((u) => u['id'] == 1)['role'], 'ADMIN');
-    final created = backend.organizations.firstWhere(
-      (org) => org['ownerId'] == 1,
+  testWidgets(
+    'Customer Settings renders sections and toggles time and notifications',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+
+      final backend = FakeBackend();
+      await _signInAs(tester, backend);
+      expect(find.text('11:00 AM – 12:00 PM'), findsWidgets);
+
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(AppBar, 'Settings'), findsOneWidget);
+      expect(find.text('Aarav Sharma'), findsOneWidget);
+      expect(find.text('aarav@example.com'), findsOneWidget);
+      expect(find.text('Verified'), findsOneWidget);
+      expect(find.text('List Your Business'), findsNothing);
+      expect(find.text('ACCOUNT PREFERENCES'), findsOneWidget);
+
+      final timeFormat = find.byKey(const ValueKey('settings-time-format'));
+      await tester.ensureVisible(timeFormat);
+      await tester.pumpAndSettle();
+      expect(find.text('12-hour (2:30 PM)'), findsOneWidget);
+      await tester.tap(timeFormat);
+      await tester.pumpAndSettle();
+      expect(find.text('24-hour (14:30)'), findsOneWidget);
+
+      final notificationsTile = find.byKey(
+        const ValueKey('settings-notifications'),
+      );
+      await tester.ensureVisible(notificationsTile);
+      await tester.pumpAndSettle();
+      await tester.tap(notificationsTile);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Appointment Reminders & Alerts (Phone)'),
+        findsOneWidget,
+      );
+      expect(find.text('Remind Me Before'), findsOneWidget);
+      expect(find.text('Email Confirmations & Cancellations'), findsOneWidget);
+
+      final phoneToggle = find.byKey(
+        const ValueKey('notification-phone-reminders'),
+      );
+      await tester.tap(phoneToggle);
+      await tester.pumpAndSettle();
+      final thirtyMinutes = find.widgetWithText(ChoiceChip, '30 min');
+      expect(tester.widget<ChoiceChip>(thirtyMinutes).onSelected, isNull);
+
+      await tester.tap(phoneToggle);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(thirtyMinutes).onSelected, isNotNull);
+      await tester.tap(thirtyMinutes);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(thirtyMinutes).selected, isTrue);
+
+      final emailToggle = find.byKey(const ValueKey('notification-email'));
+      await tester.ensureVisible(emailToggle);
+      await tester.pumpAndSettle();
+      await tester.tap(emailToggle);
+      await tester.pumpAndSettle();
+      expect(backend.users.first['emailNotifications'], isFalse);
+      expect(find.text('List Your Business'), findsNothing);
+
+      Navigator.of(
+        tester.element(find.text('Appointment Reminders & Alerts (Phone)')),
+      ).pop();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('11:00 – 12:00'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Login business link opens Register pre-set to Business', (
+    WidgetTester tester,
+  ) async {
+    final backend = FakeBackend();
+    await _pumpApp(tester, testApiClient(backend));
+
+    final businessLink = find.text(
+      'Own a business? Register your organization',
     );
-    expect(created['name'], 'Bright Dental Clinic');
-    expect(created['category'], 'CLINIC');
-    expect(created['city'], 'Mumbai');
-    expect(created['address'], '22 Marine Drive');
-    expect(created['phone'], '+91 90000 00000');
-    expect(created['description'], 'Gentle dental care.');
+    await tester.ensureVisible(businessLink);
+    await tester.tap(businessLink);
+    await tester.pumpAndSettle();
+
     expect(
-      backend.requests.any(
-        (r) => r.startsWith('POST') && r.contains('/api/organizations'),
-      ),
-      isTrue,
+      find.widgetWithText(FilledButton, 'Continue as Business'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Create your organization account and manage slots.'),
+      findsOneWidget,
+    );
+
+    final roleToggle = find.byKey(const ValueKey('register-role-toggle'));
+    final customerSegment = find.descendant(
+      of: roleToggle,
+      matching: find.text('Customer'),
+    );
+    await tester.ensureVisible(customerSegment);
+    await tester.tap(customerSegment);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Create account'), findsOneWidget);
+    expect(
+      find.text('Book appointments with local & online providers.'),
+      findsOneWidget,
     );
     expect(tester.takeException(), isNull);
   });
@@ -1359,10 +1446,7 @@ void main() {
     for (final label in const ['Total', 'Available', 'Booked', 'Upcoming']) {
       expect(find.text(label), findsWidgets);
     }
-    expect(
-      find.widgetWithText(FilledButton, 'Create Slot'),
-      findsOneWidget,
-    );
+    expect(find.widgetWithText(FilledButton, 'Create Slot'), findsOneWidget);
 
     final availableChip = find.widgetWithText(ChoiceChip, 'Available');
     await tester.ensureVisible(availableChip);
@@ -1370,15 +1454,15 @@ void main() {
     await tester.tap(availableChip);
     await tester.pumpAndSettle();
     expect(find.byType(SlotCard), findsNWidgets(2));
-    expect(find.text('11:00 – 12:00'), findsNothing);
+    expect(find.text('11:00 AM – 12:00 PM'), findsNothing);
 
     final bookedChip = find.widgetWithText(ChoiceChip, 'Booked');
     await tester.tap(bookedChip);
     await tester.pumpAndSettle();
     expect(find.byType(SlotCard), findsNWidgets(2));
-    expect(find.text('11:00 – 12:00'), findsOneWidget);
-    expect(find.text('16:00 – 17:00'), findsOneWidget);
-    expect(find.text('09:00 – 10:00'), findsNothing);
+    expect(find.text('11:00 AM – 12:00 PM'), findsOneWidget);
+    expect(find.text('4:00 PM – 5:00 PM'), findsOneWidget);
+    expect(find.text('9:00 AM – 10:00 AM'), findsNothing);
 
     final allChip = find.widgetWithText(ChoiceChip, 'All');
     await tester.tap(allChip);

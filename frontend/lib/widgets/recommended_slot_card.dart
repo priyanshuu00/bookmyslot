@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../models/slot_model.dart';
+import '../providers/theme_provider.dart';
 import '../screens/booking_confirmation_screen.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
@@ -34,6 +36,7 @@ class RecommendedSlotCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final slot = recommendation.slot;
+    final use24Hour = context.watch<ThemeProvider>().use24HourFormat;
 
     return SizedBox(
       width: 240,
@@ -83,7 +86,11 @@ class RecommendedSlotCard extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  formatTimeRange(slot.startTime, slot.endTime),
+                  formatTimeRange(
+                    slot.startTime,
+                    slot.endTime,
+                    use24Hour: use24Hour,
+                  ),
                   style: textTheme.titleMedium,
                 ),
                 const SizedBox(height: AppSpacing.sm),

@@ -8,7 +8,10 @@ import 'register_business_screen.dart';
 import 'verify_email_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, this.initialIsBusiness = false});
+
+  /// Pre-selects the Business role, e.g. when arriving from "Own a business?".
+  final bool initialIsBusiness;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -20,7 +23,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
-  bool _isOrganizationSignup = false;
+  late bool _isBusiness = widget.initialIsBusiness;
   String? _error;
 
   @override
@@ -35,7 +38,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!_formKey.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     setState(() => _error = null);
-    final isOrganizationSignup = _isOrganizationSignup;
+    final isBusiness = _isBusiness;
     try {
       final auth = context.read<AuthProvider>();
       final needsVerification = await auth.register(
@@ -45,7 +48,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
       if (!mounted) return;
       if (!needsVerification) {
-        if (isOrganizationSignup) {
+        if (isBusiness) {
           Navigator.of(context).pushReplacement(
             MaterialPageRoute<void>(
               builder: (_) => const RegisterBusinessScreen(isOnboarding: true),
@@ -60,10 +63,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
       final email = auth.pendingEmail ?? _emailController.text.trim();
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
-          builder: (_) => VerifyEmailScreen(
-            email: email,
-            isOrganizationSignup: isOrganizationSignup,
-          ),
+          builder: (_) =>
+              VerifyEmailScreen(email: email, isBusinessSignup: isBusiness),
         ),
       );
     } catch (error) {
@@ -114,49 +115,33 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     Text('Create account', style: textTheme.headlineMedium),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
-                      _isOrganizationSignup
-                          ? 'Create your account, verify your email, then set up your organization profile to start managing slots.'
-                          : 'Register with your name, email and a password of at least 6 characters.',
+                      _isBusiness
+                          ? 'Create your organization account and manage slots.'
+                          : 'Book appointments with local & online providers.',
                       style: textTheme.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
-                    IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            child: _SignupRoleCard(
-                              key: const ValueKey('register-role-customer'),
-                              icon: Icons.event_available_outlined,
-                              title: 'Customer',
-                              subtitle: 'Book appointments',
-                              selected: !_isOrganizationSignup,
-                              onTap: isLoading
-                                  ? null
-                                  : () => setState(
-                                      () => _isOrganizationSignup = false,
-                                    ),
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: _SignupRoleCard(
-                              key: const ValueKey('register-role-organization'),
-                              icon: Icons.storefront_outlined,
-                              title: 'Organization',
-                              subtitle: 'Manage your business slots',
-                              selected: _isOrganizationSignup,
-                              onTap: isLoading
-                                  ? null
-                                  : () => setState(
-                                      () => _isOrganizationSignup = true,
-                                    ),
-                            ),
-                          ),
-                        ],
-                      ),
+                    SegmentedButton<bool>(
+                      key: const ValueKey('register-role-toggle'),
+                      segments: const [
+                        ButtonSegment<bool>(
+                          value: false,
+                          label: Text('Customer'),
+                          icon: Icon(Icons.event_available_outlined),
+                        ),
+                        ButtonSegment<bool>(
+                          value: true,
+                          label: Text('Business'),
+                          icon: Icon(Icons.storefront_outlined),
+                        ),
+                      ],
+                      selected: {_isBusiness},
+                      onSelectionChanged: isLoading
+                          ? null
+                          : (selection) =>
+                                setState(() => _isBusiness = selection.first),
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     if (_error != null) ...[
@@ -265,8 +250,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 const SizedBox(width: AppSpacing.sm),
                                 Flexible(
                                   child: Text(
-                                    _isOrganizationSignup
-                                        ? 'Creating organization…'
+                                    _isBusiness
+                                        ? 'Creating business account…'
                                         : 'Creating account…',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -275,8 +260,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ],
                             )
                           : Text(
-                              _isOrganizationSignup
-                                  ? 'Continue as Organization'
+                              _isBusiness
+                                  ? 'Continue as Business'
                                   : 'Create account',
                             ),
                     ),
@@ -290,80 +275,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ],
                 ),
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SignupRoleCard extends StatelessWidget {
-  const _SignupRoleCard({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final foreground = selected ? scheme.onPrimaryContainer : scheme.onSurface;
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: selected ? scheme.primaryContainer : scheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          side: BorderSide(
-            color: selected ? scheme.primary : scheme.outlineVariant,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  icon,
-                  size: 20,
-                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  title,
-                  style: textTheme.titleMedium?.copyWith(
-                    color: foreground,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: selected
-                        ? scheme.onPrimaryContainer
-                        : scheme.onSurfaceVariant,
-                    height: 1.25,
-                  ),
-                ),
-              ],
             ),
           ),
         ),
