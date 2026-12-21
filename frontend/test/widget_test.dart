@@ -912,6 +912,8 @@ void main() {
       find.text('Pick a date and 24-hour start and end times.'),
       findsOneWidget,
     );
+    await tester.ensureVisible(find.text('Cancel'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
@@ -1859,6 +1861,138 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Sign out'));
     await tester.pumpAndSettle();
     expect(find.text('Welcome back'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Admin creates a slot with service name and price and renders them on SlotCard',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final backend = FakeBackend();
+      await _signInAs(tester, backend, admin: true);
+      await tester.tap(find.text('Create Slot'));
+      await tester.pumpAndSettle();
+
+      final serviceField = find.byKey(const ValueKey('slot-service-name'));
+      await tester.ensureVisible(serviceField);
+      await tester.enterText(serviceField, 'Dental Checkup');
+      final priceField = find.byKey(const ValueKey('slot-price'));
+      await tester.ensureVisible(priceField);
+      await tester.enterText(priceField, '500');
+
+      final submit = find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.widgetWithText(FilledButton, 'Create slot'),
+      );
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+
+      expect(backend.slots.last['serviceName'], 'Dental Checkup');
+      expect(backend.slots.last['price'], 500);
+
+      await _openAdminTab(tester, 'Slots');
+      await tester.scrollUntilVisible(
+        find.text('Dental Checkup'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Dental Checkup'), findsOneWidget);
+      expect(find.text('₹500'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Customer enters business code to open organization detail', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final backend = FakeBackend();
+    await _signInAs(tester, backend);
+
+    final enterCodeButton = find.byKey(const ValueKey('enter-business-code'));
+    await tester.ensureVisible(enterCodeButton);
+    await tester.pumpAndSettle();
+    await tester.tap(enterCodeButton);
+    await tester.pumpAndSettle();
+
+    final codeInput = find.byKey(const ValueKey('business-code-input'));
+    await tester.enterText(codeInput, 'citycare-4821');
+    expect(
+      tester.widget<TextField>(codeInput).controller!.text,
+      'CITYCARE-4821',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Find Business'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('City Care Clinic'), findsWidgets);
+    expect(find.text('Hours & Policies'), findsOneWidget);
+    expect(find.text('Enter business code'), findsNothing);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(enterCodeButton);
+    await tester.pumpAndSettle();
+    await tester.tap(enterCodeButton);
+    await tester.pumpAndSettle();
+    await tester.enterText(codeInput, 'UNKNOWN-0000');
+    await tester.tap(find.widgetWithText(FilledButton, 'Find Business'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Enter business code'), findsOneWidget);
+    expect(find.text('No business found with that code'), findsOneWidget);
+    expect(find.text('Hours & Policies'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Admin Business tab displays business code and copies it', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    String? copiedText;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copiedText = (call.arguments as Map)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    final backend = FakeBackend();
+    await _signInAs(tester, backend, admin: true);
+    await _openAdminTab(tester, 'Business');
+
+    expect(
+      find.byKey(const ValueKey('admin-business-code-card')),
+      findsOneWidget,
+    );
+    expect(find.text('CITYCARE-4821'), findsOneWidget);
+    expect(find.text('Copy Code'), findsOneWidget);
+
+    final copyButton = find.byKey(const ValueKey('copy-business-code'));
+    await tester.ensureVisible(copyButton);
+    await tester.pumpAndSettle();
+    await tester.tap(copyButton);
+    await tester.pumpAndSettle();
+    expect(copiedText, 'CITYCARE-4821');
+    expect(
+      find.text('Business code copied! Share it with customers.'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 

@@ -11,6 +11,7 @@ import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/session_mode_badge.dart';
+import '../widgets/slot_price_pill.dart';
 import '../widgets/status_badge.dart';
 import 'booking_history_screen.dart';
 
@@ -103,6 +104,8 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
         'Free cancellation up to $cutoffHours hours before the appointment.',
       if (policyNote.isNotEmpty) policyNote,
     ].join('\n');
+    final serviceName = slot.serviceName?.trim() ?? '';
+    final formattedPrice = slot.formattedPrice;
 
     return PopScope(
       canPop: !_submitting,
@@ -154,6 +157,37 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                               formatTimeRange(slot.startTime, slot.endTime),
                               style: textTheme.titleLarge,
                             ),
+                            if (serviceName.isNotEmpty ||
+                                formattedPrice != null) ...[
+                              const SizedBox(height: AppSpacing.sm),
+                              Wrap(
+                                spacing: AppSpacing.sm,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  if (serviceName.isNotEmpty)
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.sell_outlined,
+                                          size: 18,
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            serviceName,
+                                            style: textTheme.bodyLarge,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  if (formattedPrice != null)
+                                    SlotPricePill(label: formattedPrice),
+                                ],
+                              ),
+                            ],
                             if (slot.organization != null &&
                                 slot.organization!.name.isNotEmpty) ...[
                               const SizedBox(height: AppSpacing.sm),

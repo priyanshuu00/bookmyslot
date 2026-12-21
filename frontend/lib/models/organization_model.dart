@@ -108,6 +108,7 @@ class OrganizationModel {
     this.notifyOnNewBooking = true,
     this.notifyOnCancellation = true,
     this.blockedDates = const [],
+    this.businessCode,
   });
 
   final int id;
@@ -126,6 +127,7 @@ class OrganizationModel {
   final bool notifyOnNewBooking;
   final bool notifyOnCancellation;
   final List<BlockedDateModel> blockedDates;
+  final String? businessCode;
 
   factory OrganizationModel.fromJson(Map<String, dynamic> json) {
     final rawHours = json['workingHours'];
@@ -163,6 +165,7 @@ class OrganizationModel {
                 )
                 .toList()
           : const [],
+      businessCode: json['businessCode'] as String?,
     );
   }
 
@@ -186,6 +189,7 @@ class OrganizationModel {
       'notifyOnNewBooking': notifyOnNewBooking,
       'notifyOnCancellation': notifyOnCancellation,
       'blockedDates': blockedDates.map((item) => item.toJson()).toList(),
+      'businessCode': businessCode,
     };
   }
 }

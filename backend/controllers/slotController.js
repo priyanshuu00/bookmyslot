@@ -4,11 +4,21 @@ const prisma = require('../db');
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD');
 const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:MM');
 
+const serviceNameSchema = z
+  .string()
+  .trim()
+  .max(80)
+  .transform((value) => (value === '' ? null : value))
+  .nullish();
+const priceSchema = z.number().int().min(0).max(1000000).nullish();
+
 const createSlotSchema = z.object({
   date: dateSchema,
   startTime: timeSchema,
   endTime: timeSchema,
   mode: z.enum(['IN_PERSON', 'ONLINE']).default('IN_PERSON'),
+  serviceName: serviceNameSchema,
+  price: priceSchema,
 });
 
 const updateSlotSchema = z.object({
@@ -16,6 +26,8 @@ const updateSlotSchema = z.object({
   startTime: timeSchema.optional(),
   endTime: timeSchema.optional(),
   mode: z.enum(['IN_PERSON', 'ONLINE']).optional(),
+  serviceName: serviceNameSchema,
+  price: priceSchema,
 });
 
 const parseDate = (date) => new Date(`${date}T00:00:00.000Z`);
@@ -140,6 +152,8 @@ exports.createSlot = async (req, res) => {
         startTime,
         endTime,
         mode,
+        serviceName: parsed.data.serviceName,
+        price: parsed.data.price,
         organizationId: req.organization.id,
       },
       include: { _count: { select: { bookings: true } } },
@@ -178,6 +192,8 @@ exports.updateSlot = async (req, res) => {
     const data = { startTime, endTime };
     if (parsed.data.date) data.date = parseDate(parsed.data.date);
     if (parsed.data.mode) data.mode = parsed.data.mode;
+    if (parsed.data.serviceName !== undefined) data.serviceName = parsed.data.serviceName;
+    if (parsed.data.price !== undefined) data.price = parsed.data.price;
 
     const updated = await prisma.appointmentSlot.update({
       where: { id },

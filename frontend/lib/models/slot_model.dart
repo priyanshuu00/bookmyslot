@@ -31,6 +31,8 @@ class Slot {
     this.hasBookings = false,
     this.organizationId,
     this.organization,
+    this.serviceName,
+    this.price,
   });
 
   final int id;
@@ -57,6 +59,11 @@ class Slot {
 
   final int? organizationId;
   final OrganizationModel? organization;
+  final String? serviceName;
+  final int? price;
+
+  String? get formattedPrice =>
+      price == null ? null : (price == 0 ? 'Free' : '₹$price');
 
   Slot copyWith({
     int? id,
@@ -68,6 +75,8 @@ class Slot {
     bool? hasBookings,
     int? organizationId,
     OrganizationModel? organization,
+    String? serviceName,
+    int? price,
   }) {
     return Slot(
       id: id ?? this.id,
@@ -79,6 +88,8 @@ class Slot {
       hasBookings: hasBookings ?? this.hasBookings,
       organizationId: organizationId ?? this.organizationId,
       organization: organization ?? this.organization,
+      serviceName: serviceName ?? this.serviceName,
+      price: price ?? this.price,
     );
   }
 
@@ -99,6 +110,8 @@ class Slot {
       organizationId:
           (json['organizationId'] as num?)?.toInt() ?? organization?.id,
       organization: organization,
+      serviceName: json['serviceName'] as String?,
+      price: (json['price'] as num?)?.toInt(),
     );
   }
 
@@ -113,6 +126,8 @@ class Slot {
       'hasBookings': hasBookings,
       if (organizationId != null) 'organizationId': organizationId,
       if (organization != null) 'organization': organization!.toJson(),
+      if (serviceName != null) 'serviceName': serviceName,
+      if (price != null) 'price': price,
     };
   }
 

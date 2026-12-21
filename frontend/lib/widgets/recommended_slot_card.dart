@@ -7,6 +7,7 @@ import '../providers/theme_provider.dart';
 import '../screens/booking_confirmation_screen.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
+import 'slot_price_pill.dart';
 
 /// Compact card for a ranked recommendation; tapping opens booking confirmation.
 class RecommendedSlotCard extends StatelessWidget {
@@ -37,6 +38,8 @@ class RecommendedSlotCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final slot = recommendation.slot;
     final use24Hour = context.watch<ThemeProvider>().use24HourFormat;
+    final serviceName = slot.serviceName?.trim() ?? '';
+    final formattedPrice = slot.formattedPrice;
 
     return SizedBox(
       width: 240,
@@ -100,6 +103,25 @@ class RecommendedSlotCard extends StatelessWidget {
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
+                if (serviceName.isNotEmpty || formattedPrice != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (serviceName.isNotEmpty)
+                        Text(
+                          serviceName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodyMedium,
+                        ),
+                      if (formattedPrice != null)
+                        SlotPricePill(label: formattedPrice),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

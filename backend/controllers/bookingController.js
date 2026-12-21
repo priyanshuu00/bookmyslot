@@ -83,6 +83,8 @@ exports.notifyBookingConfirmation = async (bookingId) => {
       address: booking.slot.organization?.address,
       ...slotDateTime(booking.slot),
       mode: booking.slot.mode,
+      serviceName: booking.slot.serviceName,
+      price: booking.slot.price,
     });
   } catch (err) {
     console.error('Booking confirmation email failed:', err.message);
@@ -138,6 +140,8 @@ const notifyOrgNewBooking = async (bookingId) => {
       customerEmail: booking.user.email,
       ...slotDateTime(booking.slot),
       mode: booking.slot.mode,
+      serviceName: booking.slot.serviceName,
+      price: booking.slot.price,
     });
   } catch (err) {
     console.error('Organization new booking alert failed:', err.message);

@@ -62,6 +62,21 @@ class OrganizationProvider extends ChangeNotifier {
     }
   }
 
+  /// GET `/api/organizations/code/:code`
+  Future<OrganizationModel> findByBusinessCode(String code) async {
+    try {
+      final response = await _api.dio.get(
+        '/api/organizations/code/${Uri.encodeComponent(code.trim())}',
+      );
+      final data = Map<String, dynamic>.from(response.data as Map);
+      return OrganizationModel.fromJson(
+        Map<String, dynamic>.from(data['organization'] as Map),
+      );
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    }
+  }
+
   /// GET `/api/organizations/:id`
   Future<OrganizationModel> fetchOrganization(int id) async {
     try {

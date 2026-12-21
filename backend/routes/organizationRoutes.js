@@ -11,6 +11,7 @@ router.get('/me/blocked-dates', authenticate, requireAdmin, requireOrganization,
 router.post('/me/blocked-dates', authenticate, requireAdmin, requireOrganization, organizationController.createBlockedDate);
 router.delete('/me/blocked-dates/:id', authenticate, requireAdmin, requireOrganization, organizationController.deleteBlockedDate);
 router.get('/', authenticate, organizationController.listOrganizations);
+router.get('/code/:code', authenticate, organizationController.getOrganizationByCode);
 router.get('/:id', authenticate, organizationController.getOrganization);
 
 module.exports = router;

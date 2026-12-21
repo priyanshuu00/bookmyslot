@@ -114,6 +114,8 @@ exports.getRecommendedSlots = async (req, res) => {
         endTime: slot.endTime,
         status: slot.status,
         mode: slot.mode,
+        serviceName: slot.serviceName,
+        price: slot.price,
         organization: slot.organization,
         score: round2(score),
         reason,

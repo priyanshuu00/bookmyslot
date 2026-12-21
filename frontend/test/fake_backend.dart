@@ -101,6 +101,7 @@ class FakeBackend implements HttpClientAdapter {
             'Please reschedule at least a day in advance.',
         'notifyOnNewBooking': true,
         'notifyOnCancellation': true,
+        'businessCode': 'CITYCARE-4821',
         'createdAt': ago(380),
         'updatedAt': ago(380),
       },
@@ -120,6 +121,7 @@ class FakeBackend implements HttpClientAdapter {
         'cancellationPolicyNote': null,
         'notifyOnNewBooking': true,
         'notifyOnCancellation': true,
+        'businessCode': 'GLOWSALON-2043',
         'createdAt': ago(360),
         'updatedAt': ago(360),
       },
@@ -139,6 +141,7 @@ class FakeBackend implements HttpClientAdapter {
         'cancellationPolicyNote': null,
         'notifyOnNewBooking': true,
         'notifyOnCancellation': true,
+        'businessCode': 'PEAKFITN-1188',
         'createdAt': ago(340),
         'updatedAt': ago(340),
       },
@@ -222,6 +225,7 @@ class FakeBackend implements HttpClientAdapter {
   final Map<String, String> otpCodes = {};
   final Map<String, String> resetCodes = {};
   final List<String> requests = [];
+  int _nextBusinessCode = 5000;
 
   static const String validOtp = '123456';
   static const int noShowWarningThreshold = 2;
@@ -444,6 +448,20 @@ class FakeBackend implements HttpClientAdapter {
           .toList()
         ..sort((a, b) => (a['date'] as String).compareTo(b['date'] as String));
 
+  String _generateBusinessCode(String name) {
+    final prefix = name.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toUpperCase();
+    final safePrefix = prefix.isEmpty
+        ? 'BMS'
+        : prefix.substring(0, prefix.length > 8 ? 8 : prefix.length);
+    while (true) {
+      final code =
+          '$safePrefix-${(_nextBusinessCode++).toString().padLeft(4, '0')}';
+      if (!organizations.any((org) => org['businessCode'] == code)) {
+        return code;
+      }
+    }
+  }
+
   Map<String, dynamic> _organizationJson(Map<String, dynamic> org) => {
     'id': org['id'],
     'name': org['name'],
@@ -457,6 +475,7 @@ class FakeBackend implements HttpClientAdapter {
     'advanceBookingDays': org['advanceBookingDays'] ?? 30,
     'cancellationCutoffHours': org['cancellationCutoffHours'] ?? 0,
     'cancellationPolicyNote': org['cancellationPolicyNote'],
+    'businessCode': org['businessCode'],
     'availableSlotsCount': _countAvailableSlots(org['id'] as int),
   };
 
@@ -751,6 +770,7 @@ class FakeBackend implements HttpClientAdapter {
                 org['name'],
                 org['description'],
                 org['city'],
+                org['businessCode'],
               ].whereType<String>().join(' ').toLowerCase();
               if (!haystack.contains(q)) return false;
             }
@@ -1129,6 +1149,7 @@ class FakeBackend implements HttpClientAdapter {
         'cancellationPolicyNote': null,
         'notifyOnNewBooking': true,
         'notifyOnCancellation': true,
+        'businessCode': _generateBusinessCode(name),
         'createdAt': now,
         'updatedAt': now,
       };
@@ -1142,6 +1163,19 @@ class FakeBackend implements HttpClientAdapter {
         'user': _publicUser(user),
         'token': token,
       });
+    }
+
+    if (path.startsWith('/api/organizations/code/') && method == 'GET') {
+      final code = path.split('/').last.trim().toUpperCase();
+      final organization = organizations
+          .where(
+            (org) => (org['businessCode'] as String?)?.toUpperCase() == code,
+          )
+          .firstOrNull;
+      if (organization == null) {
+        return _error(404, 'No business found with that code');
+      }
+      return _json(200, {'organization': _organizationJson(organization)});
     }
 
     if (path.startsWith('/api/organizations/') && method == 'GET') {
@@ -1325,6 +1359,8 @@ class FakeBackend implements HttpClientAdapter {
       final startTime = body['startTime'] as String? ?? '';
       final endTime = body['endTime'] as String? ?? '';
       final mode = body['mode'] as String? ?? 'IN_PERSON';
+      final rawServiceName = body['serviceName'];
+      final rawPrice = body['price'];
       final errors = <Map<String, String>>[];
       if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)) {
         errors.add({'path': 'date', 'message': 'Date must be YYYY-MM-DD'});
@@ -1341,10 +1377,28 @@ class FakeBackend implements HttpClientAdapter {
           'message': 'Invalid option: expected one of "IN_PERSON"|"ONLINE"',
         });
       }
+      if (rawServiceName != null &&
+          (rawServiceName is! String || rawServiceName.trim().length > 80)) {
+        errors.add({
+          'path': 'serviceName',
+          'message': 'Service name must be 80 characters or fewer',
+        });
+      }
+      if (rawPrice != null &&
+          (rawPrice is! int || rawPrice < 0 || rawPrice > 1000000)) {
+        errors.add({
+          'path': 'price',
+          'message': 'Price must be between 0 and 1000000',
+        });
+      }
       if (errors.isNotEmpty) return _validationError(errors);
       if (endTime.compareTo(startTime) <= 0) {
         return _error(400, 'endTime must be after startTime');
       }
+      final serviceName =
+          rawServiceName is String && rawServiceName.trim().isNotEmpty
+          ? rawServiceName.trim()
+          : null;
       final slot = {
         'id': _nextSlotId++,
         'organizationId': organization['id'],
@@ -1353,6 +1407,8 @@ class FakeBackend implements HttpClientAdapter {
         'endTime': endTime,
         'mode': mode,
         'status': 'AVAILABLE',
+        'serviceName': serviceName,
+        'price': rawPrice,
       };
       slots.add(slot);
       return _json(201, _slotJson(slot));
@@ -1373,6 +1429,8 @@ class FakeBackend implements HttpClientAdapter {
       final endTime = body['endTime'] as String? ?? slot['endTime'] as String;
       final mode =
           body['mode'] as String? ?? slot['mode'] as String? ?? 'IN_PERSON';
+      final rawServiceName = body['serviceName'];
+      final rawPrice = body['price'];
       final errors = <Map<String, String>>[];
       if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)) {
         errors.add({'path': 'date', 'message': 'Date must be YYYY-MM-DD'});
@@ -1389,6 +1447,22 @@ class FakeBackend implements HttpClientAdapter {
           'message': 'Invalid option: expected one of "IN_PERSON"|"ONLINE"',
         });
       }
+      if (body.containsKey('serviceName') &&
+          rawServiceName != null &&
+          (rawServiceName is! String || rawServiceName.trim().length > 80)) {
+        errors.add({
+          'path': 'serviceName',
+          'message': 'Service name must be 80 characters or fewer',
+        });
+      }
+      if (body.containsKey('price') &&
+          rawPrice != null &&
+          (rawPrice is! int || rawPrice < 0 || rawPrice > 1000000)) {
+        errors.add({
+          'path': 'price',
+          'message': 'Price must be between 0 and 1000000',
+        });
+      }
       if (errors.isNotEmpty) return _validationError(errors);
       if (endTime.compareTo(startTime) <= 0) {
         return _error(400, 'endTime must be after startTime');
@@ -1397,6 +1471,13 @@ class FakeBackend implements HttpClientAdapter {
       slot['startTime'] = startTime;
       slot['endTime'] = endTime;
       slot['mode'] = mode;
+      if (body.containsKey('serviceName')) {
+        slot['serviceName'] =
+            rawServiceName is String && rawServiceName.trim().isNotEmpty
+            ? rawServiceName.trim()
+            : null;
+      }
+      if (body.containsKey('price')) slot['price'] = rawPrice;
       return _json(200, _slotJson(slot));
     }
 

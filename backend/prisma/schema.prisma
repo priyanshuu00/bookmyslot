@@ -72,6 +72,7 @@ model Organization {
   address     String
   phone       String?
   ownerId     Int                  @unique
+  businessCode String?            @unique
   workingHours            Json?
   defaultSlotDuration     Int      @default(30)
   advanceBookingDays      Int      @default(30)
@@ -117,6 +118,8 @@ model AppointmentSlot {
   endTime        String
   status         SlotStatus   @default(AVAILABLE)
   mode           SlotMode     @default(IN_PERSON)
+  serviceName    String?
+  price          Int?
   organizationId Int?
   createdAt      DateTime     @default(now())
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)

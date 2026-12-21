@@ -103,6 +103,8 @@ class SlotProvider extends ChangeNotifier {
     required String startTime,
     required String endTime,
     String mode = 'IN_PERSON',
+    String? serviceName,
+    int? price,
   }) async {
     _isLoading = true;
     notifyListeners();
@@ -114,6 +116,9 @@ class SlotProvider extends ChangeNotifier {
           'startTime': startTime,
           'endTime': endTime,
           'mode': mode,
+          if (serviceName != null && serviceName.trim().isNotEmpty)
+            'serviceName': serviceName.trim(),
+          'price': ?price,
         },
       );
       final slot = _parseSlot(response.data);
@@ -135,6 +140,8 @@ class SlotProvider extends ChangeNotifier {
     String? startTime,
     String? endTime,
     String? mode,
+    String? serviceName,
+    int? price,
   }) async {
     _isLoading = true;
     notifyListeners();
@@ -146,6 +153,11 @@ class SlotProvider extends ChangeNotifier {
           'startTime': ?startTime,
           'endTime': ?endTime,
           'mode': ?mode,
+          if (serviceName != null)
+            'serviceName': serviceName.trim().isEmpty
+                ? null
+                : serviceName.trim(),
+          'price': ?price,
         },
       );
       final updated = _parseSlot(response.data);

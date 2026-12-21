@@ -47,6 +47,14 @@ exports.sendOtpEmail = async (toEmail, otpCode, purpose = 'VERIFY_EMAIL') => {
 
 const greeting = (name) => (name ? `Hi ${name},` : 'Hi there,');
 
+const serviceDetails = (serviceName, price) => {
+  const lines = [];
+  if (serviceName) lines.push(`Service: ${serviceName}`);
+  if (price === 0) lines.push('Price: Free');
+  else if (price > 0) lines.push(`Price: ₹${price}`);
+  return lines;
+};
+
 exports.sendBookingConfirmationEmail = async ({
   to,
   name,
@@ -56,6 +64,8 @@ exports.sendBookingConfirmationEmail = async ({
   startTime,
   endTime,
   mode,
+  serviceName,
+  price,
 }) => {
   const business = organizationName || 'BookMySlot';
   const modeDetails =
@@ -70,6 +80,7 @@ exports.sendBookingConfirmationEmail = async ({
     '',
     `Date: ${date}`,
     `Time: ${startTime} - ${endTime}`,
+    ...serviceDetails(serviceName, price),
     `Business: ${business}`,
     '',
     modeDetails,
@@ -123,6 +134,8 @@ exports.sendOrgNewBookingAlertEmail = async ({
   startTime,
   endTime,
   mode,
+  serviceName,
+  price,
 }) => {
   const business = organizationName || 'BookMySlot';
   const modeLabel = mode === 'ONLINE' ? 'Online video session' : 'In person';
@@ -135,6 +148,7 @@ exports.sendOrgNewBookingAlertEmail = async ({
     `Customer: ${customerName || 'Customer'} (${customerEmail})`,
     `Date: ${date}`,
     `Time: ${startTime} - ${endTime}`,
+    ...serviceDetails(serviceName, price),
     `Mode: ${modeLabel}`,
     '',
     'BookMySlot',

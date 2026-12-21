@@ -17,6 +17,7 @@ import '../widgets/error_banner.dart';
 import '../widgets/recommended_slot_card.dart';
 import '../widgets/session_mode_badge.dart';
 import '../widgets/skeleton_box.dart';
+import '../widgets/slot_price_pill.dart';
 import '../widgets/status_badge.dart';
 import 'available_slots_screen.dart';
 import 'booking_history_screen.dart';
@@ -185,6 +186,16 @@ class _HomeScreenState extends State<HomeScreen> {
         .push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
   }
 
+  Future<void> _openBusinessCodeDialog() async {
+    HapticFeedback.lightImpact();
+    final organization = await showDialog<OrganizationModel>(
+      context: context,
+      builder: (_) => const _EnterBusinessCodeDialog(),
+    );
+    if (!mounted || organization == null) return;
+    await _openOrganization(organization);
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().user;
@@ -248,14 +259,35 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: AppSpacing.lg),
                     Text('Search & Discover', style: textTheme.titleLarge),
                     const SizedBox(height: AppSpacing.sm),
-                    TextField(
-                      controller: _searchController,
-                      textInputAction: TextInputAction.search,
-                      onChanged: (_) => _loadOrganizations(),
-                      decoration: const InputDecoration(
-                        hintText: 'Search clinics, salons, cities...',
-                        prefixIcon: Icon(Icons.search),
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _searchController,
+                            textInputAction: TextInputAction.search,
+                            onChanged: (_) => _loadOrganizations(),
+                            decoration: const InputDecoration(
+                              hintText: 'Search clinics, salons, cities...',
+                              prefixIcon: Icon(Icons.search),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        OutlinedButton.icon(
+                          key: const ValueKey('enter-business-code'),
+                          onPressed: _openBusinessCodeDialog,
+                          icon: const Icon(
+                            Icons.confirmation_number_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Enter Code'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 56),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     SingleChildScrollView(
@@ -630,6 +662,42 @@ class _HomeScreenState extends State<HomeScreen> {
                     color: scheme.onPrimaryContainer,
                   ),
                 ),
+                if (slot.serviceName?.trim().isNotEmpty == true ||
+                    slot.formattedPrice != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (slot.serviceName?.trim().isNotEmpty == true)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.sell_outlined,
+                              size: 16,
+                              color: scheme.onPrimaryContainer,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                slot.serviceName!.trim(),
+                                style: textTheme.bodyLarge?.copyWith(
+                                  color: scheme.onPrimaryContainer,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      if (slot.formattedPrice != null)
+                        SlotPricePill(
+                          label: slot.formattedPrice!,
+                          onPrimary: true,
+                        ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.sm),
                 SessionModeBadge(isOnline: slot.isOnline),
                 const SizedBox(height: AppSpacing.md),
@@ -882,4 +950,111 @@ IconData _categoryIcon(OrganizationCategory category) {
     OrganizationCategory.education => Icons.school_outlined,
     OrganizationCategory.other => Icons.storefront_outlined,
   };
+}
+
+class _EnterBusinessCodeDialog extends StatefulWidget {
+  const _EnterBusinessCodeDialog();
+
+  @override
+  State<_EnterBusinessCodeDialog> createState() =>
+      _EnterBusinessCodeDialogState();
+}
+
+class _EnterBusinessCodeDialogState extends State<_EnterBusinessCodeDialog> {
+  final _controller = TextEditingController();
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_loading) return;
+    final code = _controller.text.trim();
+    if (code.isEmpty) {
+      setState(() => _error = 'Enter a business code.');
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final organization = await context
+          .read<OrganizationProvider>()
+          .findByBusinessCode(code);
+      if (!mounted) return;
+      Navigator.of(context).pop(organization);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Enter business code'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Type the code from the business profile to go straight to it.',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            key: const ValueKey('business-code-input'),
+            controller: _controller,
+            autofocus: true,
+            enabled: !_loading,
+            textCapitalization: TextCapitalization.characters,
+            inputFormatters: const [_UpperCaseTextFormatter()],
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              hintText: 'CITYCARE-4821',
+              prefixIcon: const Icon(Icons.key_outlined),
+              errorText: _error,
+              errorMaxLines: 2,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _loading ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _loading ? null : _submit,
+          child: _loading
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Find Business'),
+        ),
+      ],
+    );
+  }
+}
+
+class _UpperCaseTextFormatter extends TextInputFormatter {
+  const _UpperCaseTextFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    return newValue.copyWith(text: newValue.text.toUpperCase());
+  }
 }

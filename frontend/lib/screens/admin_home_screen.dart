@@ -228,6 +228,18 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     await _refreshAll();
   }
 
+  Future<void> _copyBusinessCode(String code) async {
+    await Clipboard.setData(ClipboardData(text: code));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Business code copied! Share it with customers.'),
+        ),
+      );
+  }
+
   Future<void> _openSlotSheet({Slot? existing}) async {
     HapticFeedback.lightImpact();
     final saved = await showModalBottomSheet<Slot>(
@@ -604,6 +616,73 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                               ),
                             ],
                           ),
+                          if (organization.businessCode != null &&
+                              organization.businessCode!.trim().isNotEmpty) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            Container(
+                              key: const ValueKey('admin-business-code-card'),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.md,
+                                vertical: AppSpacing.sm,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.surfaceContainer,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.md,
+                                ),
+                                border: Border.all(
+                                  color: scheme.outlineVariant,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Business Code',
+                                          style: textTheme.labelSmall?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          organization.businessCode!,
+                                          style: textTheme.titleMedium
+                                              ?.copyWith(
+                                                fontFamily: 'monospace',
+                                                letterSpacing: 1,
+                                                fontWeight: FontWeight.w700,
+                                                color: scheme.primary,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  OutlinedButton.icon(
+                                    key: const ValueKey('copy-business-code'),
+                                    onPressed: () => _copyBusinessCode(
+                                      organization.businessCode!,
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(0, 44),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.copy_outlined,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Copy Code'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: AppSpacing.md),
                           const Divider(),
                           const SizedBox(height: AppSpacing.sm),
@@ -1537,6 +1616,8 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
   late final TextEditingController _dateController;
   late final TextEditingController _startController;
   late final TextEditingController _endController;
+  late final TextEditingController _serviceNameController;
+  late final TextEditingController _priceController;
   late DateTime _selectedDate;
   late String _mode;
   String? _error;
@@ -1561,6 +1642,12 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
           _addMinutesToTime(startText, widget.defaultSlotDuration) ??
           '10:00',
     );
+    _serviceNameController = TextEditingController(
+      text: existing?.serviceName ?? '',
+    );
+    _priceController = TextEditingController(
+      text: existing?.price?.toString() ?? '',
+    );
     _mode = existing?.mode ?? 'IN_PERSON';
   }
 
@@ -1569,6 +1656,8 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
     _dateController.dispose();
     _startController.dispose();
     _endController.dispose();
+    _serviceNameController.dispose();
+    _priceController.dispose();
     super.dispose();
   }
 
@@ -1656,6 +1745,24 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
     return null;
   }
 
+  String? _validateServiceName(String? value) {
+    if ((value?.trim().length ?? 0) > 80) {
+      return 'Service name must be 80 characters or fewer';
+    }
+    return null;
+  }
+
+  String? _validatePrice(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    final price = int.tryParse(trimmed);
+    if (price == null || price < 0) {
+      return 'Enter a whole number 0 or more';
+    }
+    if (price > 1000000) return 'Price must be 1,000,000 or less';
+    return null;
+  }
+
   Future<void> _submit() async {
     if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
@@ -1665,6 +1772,9 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
     final startTime = _startController.text;
     final endTime = _endController.text;
     final mode = _mode;
+    final serviceName = _serviceNameController.text.trim();
+    final priceText = _priceController.text.trim();
+    final price = priceText.isEmpty ? null : int.tryParse(priceText);
     setState(() {
       _saving = true;
       _error = null;
@@ -1677,6 +1787,8 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
           startTime: startTime,
           endTime: endTime,
           mode: mode,
+          serviceName: serviceName,
+          price: price,
         );
       } else {
         saved = await provider.updateSlot(
@@ -1685,6 +1797,8 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
           startTime: startTime,
           endTime: endTime,
           mode: mode,
+          serviceName: serviceName,
+          price: price,
         );
       }
       if (!mounted) return;
@@ -1867,6 +1981,35 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
                           ? null
                           : (selection) =>
                                 setState(() => _mode = selection.first),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Text('Service Name (optional)', style: labelStyle),
+                    const SizedBox(height: AppSpacing.sm),
+                    TextFormField(
+                      key: const ValueKey('slot-service-name'),
+                      controller: _serviceNameController,
+                      enabled: !_saving,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(
+                        hintText: 'e.g., Dental Checkup, Math Tutoring',
+                        prefixIcon: Icon(Icons.sell_outlined),
+                      ),
+                      validator: _validateServiceName,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Text('Price (₹) (optional)', style: labelStyle),
+                    const SizedBox(height: AppSpacing.sm),
+                    TextFormField(
+                      key: const ValueKey('slot-price'),
+                      controller: _priceController,
+                      enabled: !_saving,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                        hintText: 'Leave blank or 0 for Free',
+                        prefixIcon: Icon(Icons.currency_rupee),
+                      ),
+                      validator: _validatePrice,
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     Row(

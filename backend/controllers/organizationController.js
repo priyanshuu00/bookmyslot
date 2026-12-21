@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { z } = require('zod');
 const prisma = require('../db');
@@ -19,6 +20,7 @@ const PUBLIC_ORG_SELECT = {
   advanceBookingDays: true,
   cancellationCutoffHours: true,
   cancellationPolicyNote: true,
+  businessCode: true,
   createdAt: true,
 };
 
@@ -96,6 +98,19 @@ const validationError = (res, parsed) =>
 const signFreshToken = (user) =>
   jwt.sign({ userId: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '7d' });
 
+const generateUniqueBusinessCode = async (txOrPrisma, orgName) => {
+  const prefix = (orgName || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 8) || 'BMS';
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const code = `${prefix}-${String(crypto.randomInt(0, 10000)).padStart(4, '0')}`;
+    const existing = await txOrPrisma.organization.findUnique({ where: { businessCode: code } });
+    if (!existing) return code;
+  }
+  throw new Error('Could not generate a unique business code');
+};
+
+exports.generateUniqueBusinessCode = generateUniqueBusinessCode;
+
 exports.createOrganization = async (req, res) => {
   const parsed = createOrganizationSchema.safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed);
@@ -109,8 +124,9 @@ exports.createOrganization = async (req, res) => {
     }
 
     const { organization, user } = await prisma.$transaction(async (tx) => {
+      const businessCode = await generateUniqueBusinessCode(tx, parsed.data.name);
       const organization = await tx.organization.create({
-        data: { ...parsed.data, ownerId: req.user.userId },
+        data: { ...parsed.data, ownerId: req.user.userId, businessCode },
       });
       const user = await tx.user.update({
         where: { id: req.user.userId },
@@ -224,6 +240,7 @@ exports.listOrganizations = async (req, res) => {
       { name: { contains: q, mode: 'insensitive' } },
       { description: { contains: q, mode: 'insensitive' } },
       { city: { contains: q, mode: 'insensitive' } },
+      { businessCode: { contains: q, mode: 'insensitive' } },
     ];
   }
   if (category) where.category = category;
@@ -254,6 +271,23 @@ exports.getOrganization = async (req, res) => {
     });
     if (!organization) {
       return res.status(404).json({ message: 'Organization not found' });
+    }
+    res.status(200).json({ organization: withAvailableSlotsCount(organization) });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+exports.getOrganizationByCode = async (req, res) => {
+  const code = String(req.params.code || '').trim().toUpperCase();
+
+  try {
+    const organization = await prisma.organization.findUnique({
+      where: { businessCode: code },
+      select: { ...PUBLIC_ORG_SELECT, _count: availableSlotsCount() },
+    });
+    if (!organization) {
+      return res.status(404).json({ message: 'No business found with that code' });
     }
     res.status(200).json({ organization: withAvailableSlotsCount(organization) });
   } catch (err) {

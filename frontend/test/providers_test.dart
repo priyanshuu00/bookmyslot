@@ -1202,6 +1202,69 @@ void main() {
         isTrue,
       );
     });
+
+    test('slots store optional serviceName and price', () async {
+      await auth.login('admin@bookmyslot.com', 'admin123');
+
+      final created = await slots.createSlot(
+        date: '2030-01-15',
+        startTime: '09:00',
+        endTime: '09:30',
+        serviceName: '  Dental Checkup  ',
+        price: 500,
+      );
+      expect(created.serviceName, 'Dental Checkup');
+      expect(created.price, 500);
+      expect(created.formattedPrice, '₹500');
+      final stored = backend.slots.firstWhere((s) => s['id'] == created.id);
+      expect(stored['serviceName'], 'Dental Checkup');
+      expect(stored['price'], 500);
+
+      final free = await slots.updateSlot(
+        created.id,
+        serviceName: 'Follow-up',
+        price: 0,
+      );
+      expect(free.serviceName, 'Follow-up');
+      expect(free.price, 0);
+      expect(free.formattedPrice, 'Free');
+
+      final cleared = await slots.updateSlot(created.id, serviceName: '');
+      expect(cleared.serviceName, isNull);
+      expect(cleared.price, 0);
+    });
+
+    test(
+      'findByBusinessCode resolves public orgs and rejects unknown',
+      () async {
+        await auth.login('aarav@example.com', 'password123');
+
+        final organization = await organizations.findByBusinessCode(
+          '  citycare-4821  ',
+        );
+        expect(organization.id, 1);
+        expect(organization.name, 'City Care Clinic');
+        expect(organization.businessCode, 'CITYCARE-4821');
+        expect(
+          backend.requests.any(
+            (r) =>
+                r.startsWith('GET') && r.contains('/api/organizations/code/'),
+          ),
+          isTrue,
+        );
+
+        await expectLater(
+          organizations.findByBusinessCode('UNKNOWN-0000'),
+          throwsA(
+            isA<Exception>().having(
+              (e) => e.toString(),
+              'message',
+              contains('No business found with that code'),
+            ),
+          ),
+        );
+      },
+    );
   });
 }
 

@@ -11,6 +11,7 @@ import '../utils/formatting.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/session_mode_badge.dart';
 import '../widgets/skeleton_box.dart';
+import '../widgets/slot_price_pill.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/state_views.dart';
 import 'available_slots_screen.dart';
@@ -409,6 +410,25 @@ class _BookingCard extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: AppSpacing.sm),
+                            if (slot.serviceName?.trim().isNotEmpty == true ||
+                                slot.formattedPrice != null) ...[
+                              Wrap(
+                                spacing: AppSpacing.sm,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  if (slot.serviceName?.trim().isNotEmpty ==
+                                      true)
+                                    Text(
+                                      slot.serviceName!.trim(),
+                                      style: textTheme.bodyMedium,
+                                    ),
+                                  if (slot.formattedPrice != null)
+                                    SlotPricePill(label: slot.formattedPrice!),
+                                ],
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                            ],
                             SessionModeBadge(isOnline: slot.isOnline),
                             if (slot.organization != null &&
                                 slot.organization!.name.isNotEmpty) ...[
