@@ -9,6 +9,7 @@ import '../providers/theme_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
 import '../widgets/error_banner.dart';
+import '../widgets/reschedule_slot_sheet.dart';
 import '../widgets/session_mode_badge.dart';
 import '../widgets/skeleton_box.dart';
 import '../widgets/slot_price_pill.dart';
@@ -121,6 +122,13 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     } else {
       await _openQrTicket(booking);
     }
+  }
+
+  Future<void> _openReschedule(Booking booking) async {
+    HapticFeedback.lightImpact();
+    await showRescheduleSlotSheet(context, booking: booking);
+    if (!mounted) return;
+    await _loadBookings(showSpinner: false);
   }
 
   Future<void> _confirmCancel(Booking booking) async {
@@ -293,6 +301,12 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                           onOpenBooking: _canOpenBooking(booking)
                               ? () => _openBookingAction(booking)
                               : null,
+                          onReschedule:
+                              _isUpcoming(booking) &&
+                                  booking.rescheduledCount <
+                                      Booking.maxReschedules
+                              ? () => _openReschedule(booking)
+                              : null,
                           onCancel: _isUpcoming(booking)
                               ? () => _confirmCancel(booking)
                               : null,
@@ -355,6 +369,7 @@ class _BookingCard extends StatelessWidget {
     required this.isCancelling,
     required this.isBusy,
     required this.onOpenBooking,
+    required this.onReschedule,
     required this.onCancel,
   });
 
@@ -362,6 +377,7 @@ class _BookingCard extends StatelessWidget {
   final bool isCancelling;
   final bool isBusy;
   final VoidCallback? onOpenBooking;
+  final VoidCallback? onReschedule;
   final VoidCallback? onCancel;
 
   @override
@@ -495,6 +511,15 @@ class _BookingCard extends StatelessWidget {
                       ? 'Online Session'
                       : 'Show QR Ticket',
                 ),
+              ),
+            ],
+            if (onReschedule != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              OutlinedButton.icon(
+                key: ValueKey('reschedule-booking-${booking.id}'),
+                onPressed: isBusy ? null : onReschedule,
+                icon: const Icon(Icons.event_repeat),
+                label: const Text('Reschedule'),
               ),
             ],
             if (onCancel != null) ...[

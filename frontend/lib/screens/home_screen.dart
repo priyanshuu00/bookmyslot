@@ -15,6 +15,7 @@ import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/recommended_slot_card.dart';
+import '../widgets/reschedule_slot_sheet.dart';
 import '../widgets/session_mode_badge.dart';
 import '../widgets/skeleton_box.dart';
 import '../widgets/slot_price_pill.dart';
@@ -155,6 +156,13 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (_) => MeetingAccessScreen(booking: booking),
       ),
     );
+    if (!mounted) return;
+    await _loadNextBooking(showSpinner: false);
+  }
+
+  Future<void> _openReschedule(Booking booking) async {
+    HapticFeedback.lightImpact();
+    await showRescheduleSlotSheet(context, booking: booking);
     if (!mounted) return;
     await _loadNextBooking(showSpinner: false);
   }
@@ -705,6 +713,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.sm,
                   children: [
+                    if (booking.rescheduledCount < Booking.maxReschedules)
+                      OutlinedButton.icon(
+                        key: ValueKey('reschedule-booking-${booking.id}'),
+                        onPressed: () => _openReschedule(booking),
+                        icon: const Icon(Icons.event_repeat),
+                        label: const Text('Reschedule'),
+                      ),
                     if (slot.isOnline)
                       OutlinedButton.icon(
                         onPressed: () => _openMeeting(booking),

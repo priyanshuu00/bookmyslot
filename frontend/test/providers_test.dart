@@ -397,6 +397,84 @@ void main() {
       expect(notifications.cancelledShown, [booking.id]);
     });
 
+    test(
+      'reschedule swaps slot, increments count, and refreshes reminder',
+      () async {
+        await auth.login('aarav@example.com', 'password123');
+        final notifications = _RecordingNotificationService();
+        final preferences = NotificationProvider(
+          testApiClientKeepingStorage(backend),
+          auth,
+        );
+        await preferences.load();
+        final reminders = BookingProvider(
+          testApiClientKeepingStorage(backend),
+          slots,
+          notificationService: notifications,
+          notificationProvider: preferences,
+        );
+
+        await reminders.fetchMyBookings(filter: 'upcoming');
+        final rescheduled = await reminders.rescheduleBooking(
+          bookingId: 1,
+          newSlotId: 1,
+        );
+
+        expect(rescheduled.slotId, 1);
+        expect(rescheduled.slot?.id, 1);
+        expect(rescheduled.rescheduledCount, 1);
+        final stored = reminders.bookings.firstWhere((b) => b.id == 1);
+        expect(stored.slotId, 1);
+        expect(stored.rescheduledCount, 1);
+        expect(notifications.cancelled, [1]);
+        expect(notifications.scheduled, hasLength(1));
+        expect(notifications.scheduled.single.booking.id, 1);
+        expect(notifications.scheduled.single.booking.slotId, 1);
+        expect(notifications.scheduled.single.minutesBefore, 15);
+        expect(slots.findById(2)!.status, SlotStatus.available);
+        expect(slots.findById(1)!.status, SlotStatus.booked);
+        expect(
+          backend.requests.any(
+            (r) =>
+                r.startsWith('PATCH') &&
+                r.contains('/api/bookings/1/reschedule'),
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test('reschedule is rejected after the 2-reschedule limit', () async {
+      await auth.login('aarav@example.com', 'password123');
+
+      final first = await bookings.rescheduleBooking(
+        bookingId: 1,
+        newSlotId: 1,
+      );
+      expect(first.rescheduledCount, 1);
+      final second = await bookings.rescheduleBooking(
+        bookingId: 1,
+        newSlotId: 3,
+      );
+      expect(second.slotId, 3);
+      expect(second.rescheduledCount, 2);
+
+      await expectLater(
+        bookings.rescheduleBooking(bookingId: 1, newSlotId: 2),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'message',
+            contains('maximum of 2 reschedules'),
+          ),
+        ),
+      );
+      expect(
+        backend.bookings.firstWhere((b) => b['id'] == 1)['rescheduledCount'],
+        2,
+      );
+    });
+
     test('local reminders disabled skips scheduling', () async {
       await auth.login('aarav@example.com', 'password123');
       final notifications = _RecordingNotificationService();

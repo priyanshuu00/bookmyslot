@@ -31,6 +31,7 @@ class Booking {
     required this.slotId,
     required this.status,
     required this.createdAt,
+    this.rescheduledCount = 0,
     this.slot,
     this.user,
     this.qrToken,
@@ -39,11 +40,14 @@ class Booking {
     this.noShowAt,
   });
 
+  static const int maxReschedules = 2;
+
   final int id;
   final int userId;
   final int slotId;
   final BookingStatus status;
   final DateTime createdAt;
+  final int rescheduledCount;
 
   /// Included by the backend on booking responses when relations are loaded.
   final Slot? slot;
@@ -60,6 +64,7 @@ class Booking {
     int? slotId,
     BookingStatus? status,
     DateTime? createdAt,
+    int? rescheduledCount,
     Slot? slot,
     User? user,
     String? qrToken,
@@ -73,6 +78,7 @@ class Booking {
       slotId: slotId ?? this.slotId,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
+      rescheduledCount: rescheduledCount ?? this.rescheduledCount,
       slot: slot ?? this.slot,
       user: user ?? this.user,
       qrToken: qrToken ?? this.qrToken,
@@ -91,6 +97,7 @@ class Booking {
       createdAt:
           DateTime.tryParse(json['createdAt'] as String? ?? '') ??
           DateTime.now(),
+      rescheduledCount: (json['rescheduledCount'] as num?)?.toInt() ?? 0,
       slot: json['slot'] == null
           ? null
           : Slot.fromJson(Map<String, dynamic>.from(json['slot'] as Map)),
@@ -111,6 +118,7 @@ class Booking {
       'slotId': slotId,
       'status': status.apiValue,
       'createdAt': createdAt.toIso8601String(),
+      'rescheduledCount': rescheduledCount,
       if (slot != null) 'slot': slot!.toJson(),
       if (user != null) 'user': user!.toJson(),
       if (qrToken != null) 'qrToken': qrToken,

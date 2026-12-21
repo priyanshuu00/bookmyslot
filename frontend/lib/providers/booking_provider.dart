@@ -124,6 +124,47 @@ class BookingProvider extends ChangeNotifier {
     }
   }
 
+  /// PATCH `/api/bookings/:id/reschedule` with `{ newSlotId }`
+  Future<Booking> rescheduleBooking({
+    required int bookingId,
+    required int newSlotId,
+  }) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final response = await _api.dio.patch(
+        '/api/bookings/$bookingId/reschedule',
+        data: {'newSlotId': newSlotId},
+      );
+      final data = Map<String, dynamic>.from(response.data as Map);
+      final booking = _parseBooking(data['booking'] ?? data);
+      final index = _bookings.indexWhere((item) => item.id == booking.id);
+      if (index == -1) {
+        _bookings.insert(0, booking);
+      } else {
+        _bookings[index] = booking;
+      }
+      try {
+        await _notificationService.cancelBookingReminder(bookingId);
+        if (notificationProvider?.localRemindersEnabled ?? true) {
+          await _notificationService.scheduleBookingReminder(
+            booking,
+            minutesBefore: notificationProvider?.reminderMinutesBefore ?? 15,
+          );
+        }
+      } catch (_) {
+        // Reminders are best-effort; the reschedule already succeeded.
+      }
+      await _refreshSlots();
+      return booking;
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
   /// GET `/api/bookings/:id/qr`
   Future<String?> fetchBookingQr(int bookingId) async {
     try {

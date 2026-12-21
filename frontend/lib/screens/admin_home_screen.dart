@@ -759,7 +759,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                           key: const ValueKey('admin-booking-policies'),
                           icon: Icons.policy_outlined,
                           title: 'Booking Policies',
-                          subtitle: 'Cancellation cutoff & rules',
+                          subtitle: 'Cancellations, reschedules & rules',
                           onTap: () => _openSettingsSheet(
                             builder: (_) => _BookingPoliciesSheet(
                               organization: organization,
@@ -2631,7 +2631,7 @@ class _BookingPoliciesSheetState extends State<_BookingPoliciesSheet> {
     final scheme = Theme.of(context).colorScheme;
     return _SettingsSheetLayout(
       title: 'Booking Policies',
-      subtitle: 'Tell customers when they can cancel. This appears on the confirmation screen.',
+      subtitle: 'Applies to customer cancellations & reschedules (max 2 reschedules per booking).',
       error: _error,
       saving: _saving,
       onSave: _save,
@@ -2674,8 +2674,8 @@ class _BookingPoliciesSheetState extends State<_BookingPoliciesSheet> {
         ),
         Text(
           _cutoffHours > 0
-              ? 'Customers will see a free cancellation window of $_cutoffHours hours.'
-              : 'Customers can cancel anytime before the appointment.',
+              ? 'Customers can cancel or reschedule free up to $_cutoffHours hours before the appointment.'
+              : 'Customers can cancel or reschedule anytime before the appointment.',
           style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
         ),
       ],

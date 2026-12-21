@@ -1702,6 +1702,59 @@ class FakeBackend implements HttpClientAdapter {
     }
 
     if (path.startsWith('/api/bookings/') &&
+        path.endsWith('/reschedule') &&
+        method == 'PATCH') {
+      final segments = path.split('/');
+      final id = int.tryParse(segments[segments.length - 2]);
+      if (id == null || id <= 0) return _error(400, 'Invalid booking id');
+      final booking = bookings.where((b) => b['id'] == id).firstOrNull;
+      if (booking == null) return _error(404, 'Booking not found');
+      if (booking['userId'] != user['id']) {
+        return _error(403, 'You can only reschedule your own bookings');
+      }
+      if (booking['status'] != 'CONFIRMED') {
+        return _error(400, 'Only confirmed bookings can be rescheduled');
+      }
+      final count = (booking['rescheduledCount'] as int?) ?? 0;
+      if (count >= 2) {
+        return _error(
+          400,
+          'This booking has reached the maximum of 2 reschedules',
+        );
+      }
+      final newSlotId = body['newSlotId'];
+      if (newSlotId is! int || newSlotId <= 0) {
+        return _error(400, 'newSlotId must be a positive integer');
+      }
+      if (newSlotId == booking['slotId']) {
+        return _error(400, 'Please select a different time slot');
+      }
+      final newSlot = slots.where((s) => s['id'] == newSlotId).firstOrNull;
+      if (newSlot == null) return _error(404, 'Slot not found');
+      final oldSlot = slots
+          .where((s) => s['id'] == booking['slotId'])
+          .firstOrNull;
+      if (oldSlot == null) return _error(404, 'Slot not found');
+      if (newSlot['organizationId'] != oldSlot['organizationId']) {
+        return _error(
+          400,
+          'You can only reschedule to another slot in the same organization',
+        );
+      }
+      if (newSlot['status'] != 'AVAILABLE') {
+        return _error(409, 'Selected slot is no longer available');
+      }
+      oldSlot['status'] = 'AVAILABLE';
+      newSlot['status'] = 'BOOKED';
+      booking['slotId'] = newSlotId;
+      booking['rescheduledCount'] = count + 1;
+      return _json(200, {
+        'message': 'Appointment rescheduled successfully',
+        'booking': _bookingJson(booking),
+      });
+    }
+
+    if (path.startsWith('/api/bookings/') &&
         path.endsWith('/cancel') &&
         method == 'PATCH') {
       final segments = path.split('/');

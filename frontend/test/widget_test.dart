@@ -587,6 +587,74 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Customer reschedules an upcoming booking from My Bookings', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final backend = FakeBackend();
+    await _signInAs(tester, backend);
+    await tester.ensureVisible(find.text('My Bookings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('My Bookings'));
+    await tester.pumpAndSettle();
+
+    final reschedule = find.byKey(const ValueKey('reschedule-booking-1'));
+    await tester.ensureVisible(reschedule);
+    await tester.pumpAndSettle();
+    await tester.tap(reschedule);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Reschedule appointment'), findsOneWidget);
+    expect(find.text('Reschedules used: 0/2'), findsOneWidget);
+    expect(find.byKey(const ValueKey('reschedule-slot-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('reschedule-slot-3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('reschedule-slot-2')), findsNothing);
+    expect(
+      backend.requests.any(
+        (r) => r.contains('/api/slots') && r.contains('organizationId=1'),
+      ),
+      isTrue,
+    );
+
+    final confirm = find.widgetWithText(FilledButton, 'Confirm Reschedule');
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    final targetSlot = find.byKey(const ValueKey('reschedule-slot-1'));
+    await tester.ensureVisible(targetSlot);
+    await tester.pumpAndSettle();
+    await tester.tap(targetSlot);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+
+    await tester.ensureVisible(confirm);
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Reschedule appointment'), findsNothing);
+    expect(find.text('Appointment rescheduled.'), findsOneWidget);
+    final stored = backend.bookings.firstWhere((b) => b['id'] == 1);
+    expect(stored['slotId'], 1);
+    expect(stored['rescheduledCount'], 1);
+    expect(backend.slots.firstWhere((s) => s['id'] == 1)['status'], 'BOOKED');
+    expect(
+      backend.slots.firstWhere((s) => s['id'] == 2)['status'],
+      'AVAILABLE',
+    );
+    expect(
+      backend.requests.any(
+        (r) =>
+            r.startsWith('PATCH') && r.contains('/api/bookings/1/reschedule'),
+      ),
+      isTrue,
+    );
+    expect(find.byKey(const ValueKey('reschedule-booking-1')), findsOneWidget);
+    expect(find.text('9:00 AM – 10:00 AM'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('QR ticket shows booking details and white scannable QR card', (
     WidgetTester tester,
   ) async {
@@ -1641,7 +1709,7 @@ void main() {
         'Appointment Settings',
         'Duration and booking window',
         'Booking Policies',
-        'Cancellation cutoff & rules',
+        'Cancellations, reschedules & rules',
         'Notifications',
         'Manage business email alerts',
         'Blocked Dates',
@@ -1708,6 +1776,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(policiesTile);
       await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Applies to customer cancellations & reschedules (max 2 reschedules per booking).',
+        ),
+        findsOneWidget,
+      );
       final cutoffChip = find.widgetWithText(ChoiceChip, '12h');
       await tester.ensureVisible(cutoffChip);
       await tester.pumpAndSettle();
