@@ -7,7 +7,9 @@ import '../models/organization_model.dart';
 import '../models/slot_model.dart';
 import '../providers/organization_provider.dart';
 import '../providers/slot_provider.dart';
+import '../providers/theme_provider.dart';
 import '../theme/app_theme.dart';
+import '../utils/formatting.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/recommended_slot_card.dart';
 import '../widgets/skeleton_box.dart';
@@ -105,6 +107,7 @@ class _OrganizationDetailScreenState extends State<OrganizationDetailScreen> {
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final recommendations = context.watch<SlotProvider>().recommendations;
+    final use24Hour = context.watch<ThemeProvider>().use24HourFormat;
 
     return Scaffold(
       appBar: AppBar(title: Text(_organization.name)),
@@ -127,6 +130,8 @@ class _OrganizationDetailScreenState extends State<OrganizationDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _buildHeader(textTheme, scheme),
+                      const SizedBox(height: AppSpacing.md),
+                      _buildHoursPolicies(textTheme, scheme, use24Hour),
                       const SizedBox(height: AppSpacing.lg),
                       if (_loading)
                         _buildSkeleton()
@@ -306,6 +311,82 @@ class _OrganizationDetailScreenState extends State<OrganizationDetailScreen> {
     );
   }
 
+  Widget _buildHoursPolicies(
+    TextTheme textTheme,
+    ColorScheme scheme,
+    bool use24Hour,
+  ) {
+    final org = _organization;
+    final hours = org.workingHours;
+    final cutoffHours = org.cancellationCutoffHours;
+    final note = org.cancellationPolicyNote?.trim() ?? '';
+    return Card(
+      key: const ValueKey('organization-hours-policies'),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.schedule_outlined, size: 20, color: scheme.primary),
+                const SizedBox(width: AppSpacing.sm),
+                Text('Hours & Policies', style: textTheme.titleMedium),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (hours != null && hours.isNotEmpty)
+              for (final day in workingDayKeys)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 40,
+                        child: Text(
+                          _dayLabel(day),
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          _formatWorkingDay(hours[day], use24Hour),
+                          style: textTheme.bodyMedium,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            if (hours != null && hours.isNotEmpty)
+              const SizedBox(height: AppSpacing.sm),
+            _InfoRow(
+              icon: Icons.timer_outlined,
+              text: 'Typical appointment: ${org.defaultSlotDuration} min',
+            ),
+            const SizedBox(height: 6),
+            _InfoRow(
+              icon: Icons.event_available_outlined,
+              text: 'Advance booking: up to ${org.advanceBookingDays} days',
+            ),
+            const SizedBox(height: 6),
+            _InfoRow(
+              icon: Icons.policy_outlined,
+              text: cutoffHours > 0
+                  ? 'Free cancellation up to $cutoffHours hours before the appointment.'
+                  : 'Cancellation allowed anytime before the appointment.',
+            ),
+            if (note.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              _InfoRow(icon: Icons.notes_outlined, text: note),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSkeleton() {
     return const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -355,4 +436,19 @@ IconData _categoryIcon(OrganizationCategory category) {
     OrganizationCategory.education => Icons.school_outlined,
     OrganizationCategory.other => Icons.storefront_outlined,
   };
+}
+
+String _dayLabel(String key) => switch (key) {
+  'mon' => 'Mon',
+  'tue' => 'Tue',
+  'wed' => 'Wed',
+  'thu' => 'Thu',
+  'fri' => 'Fri',
+  'sat' => 'Sat',
+  _ => 'Sun',
+};
+
+String _formatWorkingDay(WorkingDayHours? hours, bool use24Hour) {
+  if (hours == null || !hours.enabled) return 'Closed';
+  return formatTimeRange(hours.open, hours.close, use24Hour: use24Hour);
 }

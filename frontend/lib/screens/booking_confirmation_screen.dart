@@ -2,8 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../models/organization_model.dart';
 import '../models/slot_model.dart';
 import '../providers/booking_provider.dart';
+import '../providers/organization_provider.dart';
 import '../providers/slot_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatting.dart';
@@ -25,6 +27,30 @@ class BookingConfirmationScreen extends StatefulWidget {
 class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
   bool _submitting = false;
   String? _error;
+  OrganizationModel? _organization;
+
+  @override
+  void initState() {
+    super.initState();
+    _organization = widget.slot.organization;
+    final orgId = widget.slot.organizationId ?? widget.slot.organization?.id;
+    if (orgId != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _loadOrganization(orgId),
+      );
+    }
+  }
+
+  Future<void> _loadOrganization(int orgId) async {
+    try {
+      final organization = await context
+          .read<OrganizationProvider>()
+          .fetchOrganization(orgId);
+      if (mounted) setState(() => _organization = organization);
+    } catch (_) {
+      // Keep the embedded organization summary if the refresh fails.
+    }
+  }
 
   Future<void> _confirm() async {
     if (_submitting) return;
@@ -69,6 +95,14 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
     final bannerMessage = !isAvailable
         ? 'This slot is no longer available. Please choose another slot.'
         : _error;
+    final cutoffHours = _organization?.cancellationCutoffHours ?? 0;
+    final policyNote = _organization?.cancellationPolicyNote?.trim() ?? '';
+    final hasPolicy = cutoffHours > 0 || policyNote.isNotEmpty;
+    final policyText = [
+      if (cutoffHours > 0)
+        'Free cancellation up to $cutoffHours hours before the appointment.',
+      if (policyNote.isNotEmpty) policyNote,
+    ].join('\n');
 
     return PopScope(
       canPop: !_submitting,
@@ -189,6 +223,39 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                         ],
                       ),
                     ),
+                    if (hasPolicy) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      Container(
+                        key: const ValueKey('booking-policy-callout'),
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: scheme.primaryContainer.withValues(
+                            alpha: 0.55,
+                          ),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          border: Border.all(
+                            color: scheme.primary.withValues(alpha: 0.22),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.policy_outlined,
+                              size: 20,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Text(
+                                policyText,
+                                style: textTheme.bodyMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     if (bannerMessage != null) ...[
                       const SizedBox(height: AppSpacing.md),
                       ErrorBanner(message: bannerMessage),

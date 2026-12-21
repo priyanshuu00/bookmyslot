@@ -13,6 +13,7 @@ class OrganizationProvider extends ChangeNotifier {
   final ApiClient _api;
   final AuthProvider _auth;
   final List<OrganizationModel> _organizations = [];
+  final List<BlockedDateModel> _blockedDates = [];
   OrganizationModel? _myOrganization;
   bool _isLoading = false;
   bool _isLoadingMyOrganization = false;
@@ -20,6 +21,7 @@ class OrganizationProvider extends ChangeNotifier {
   List<OrganizationModel> get organizations =>
       List.unmodifiable(_organizations);
   OrganizationModel? get myOrganization => _myOrganization;
+  List<BlockedDateModel> get blockedDates => List.unmodifiable(_blockedDates);
   bool get isLoading => _isLoading;
   bool get isLoadingMyOrganization => _isLoadingMyOrganization;
 
@@ -89,10 +91,12 @@ class OrganizationProvider extends ChangeNotifier {
         Map<String, dynamic>.from(data['organization'] as Map),
       );
       _myOrganization = organization;
+      _syncBlockedDates(organization);
       return organization;
     } on DioException catch (error) {
       if (error.response?.statusCode == 404) {
         _myOrganization = null;
+        _blockedDates.clear();
         return null;
       }
       throw Exception(_api.errorMessage(error));
@@ -161,6 +165,13 @@ class OrganizationProvider extends ChangeNotifier {
     String? city,
     String? address,
     String? phone,
+    Map<String, WorkingDayHours>? workingHours,
+    int? defaultSlotDuration,
+    int? advanceBookingDays,
+    int? cancellationCutoffHours,
+    String? cancellationPolicyNote,
+    bool? notifyOnNewBooking,
+    bool? notifyOnCancellation,
   }) async {
     _isLoading = true;
     notifyListeners();
@@ -174,6 +185,20 @@ class OrganizationProvider extends ChangeNotifier {
           if (city != null) 'city': city.trim(),
           if (address != null) 'address': address.trim(),
           if (phone != null) 'phone': phone.trim(),
+          if (workingHours != null)
+            'workingHours': {
+              for (final entry in workingHours.entries)
+                entry.key: entry.value.toJson(),
+            },
+          'defaultSlotDuration': ?defaultSlotDuration,
+          'advanceBookingDays': ?advanceBookingDays,
+          'cancellationCutoffHours': ?cancellationCutoffHours,
+          if (cancellationPolicyNote != null)
+            'cancellationPolicyNote': cancellationPolicyNote.trim().isEmpty
+                ? null
+                : cancellationPolicyNote.trim(),
+          'notifyOnNewBooking': ?notifyOnNewBooking,
+          'notifyOnCancellation': ?notifyOnCancellation,
         },
       );
       final data = Map<String, dynamic>.from(response.data as Map);
@@ -181,6 +206,7 @@ class OrganizationProvider extends ChangeNotifier {
         Map<String, dynamic>.from(data['organization'] as Map),
       );
       _myOrganization = organization;
+      _syncBlockedDates(organization);
       final index = _organizations.indexWhere(
         (item) => item.id == organization.id,
       );
@@ -196,5 +222,74 @@ class OrganizationProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  /// GET `/api/organizations/me/blocked-dates`
+  Future<List<BlockedDateModel>> fetchBlockedDates() async {
+    try {
+      final response = await _api.dio.get(
+        '/api/organizations/me/blocked-dates',
+      );
+      final data = Map<String, dynamic>.from(response.data as Map);
+      final blockedDates = (data['blockedDates'] as List? ?? const [])
+          .map(
+            (item) => BlockedDateModel.fromJson(
+              Map<String, dynamic>.from(item as Map),
+            ),
+          )
+          .toList();
+      _blockedDates
+        ..clear()
+        ..addAll(blockedDates);
+      notifyListeners();
+      return blockedDates;
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    }
+  }
+
+  /// POST `/api/organizations/me/blocked-dates`
+  Future<BlockedDateModel> addBlockedDate({
+    required String date,
+    String? reason,
+  }) async {
+    try {
+      final response = await _api.dio.post(
+        '/api/organizations/me/blocked-dates',
+        data: {
+          'date': date,
+          if (reason != null && reason.trim().isNotEmpty)
+            'reason': reason.trim(),
+        },
+      );
+      final data = Map<String, dynamic>.from(response.data as Map);
+      final blockedDate = BlockedDateModel.fromJson(
+        Map<String, dynamic>.from(data['blockedDate'] as Map),
+      );
+      _blockedDates
+        ..add(blockedDate)
+        ..sort((a, b) => a.date.compareTo(b.date));
+      notifyListeners();
+      return blockedDate;
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    }
+  }
+
+  /// DELETE `/api/organizations/me/blocked-dates/:id`
+  Future<void> removeBlockedDate(int id) async {
+    try {
+      await _api.dio.delete('/api/organizations/me/blocked-dates/$id');
+      _blockedDates.removeWhere((item) => item.id == id);
+      notifyListeners();
+    } on DioException catch (error) {
+      throw Exception(_api.errorMessage(error));
+    }
+  }
+
+  void _syncBlockedDates(OrganizationModel organization) {
+    _blockedDates
+      ..clear()
+      ..addAll(organization.blockedDates);
   }
 }

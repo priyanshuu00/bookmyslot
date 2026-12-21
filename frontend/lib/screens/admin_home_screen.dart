@@ -140,6 +140,74 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     await _loadDashboard(showSpinner: false);
   }
 
+  Future<void> _openSettingsSheet({
+    required WidgetBuilder builder,
+    required String successMessage,
+  }) async {
+    HapticFeedback.lightImpact();
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: builder,
+    );
+    if (!mounted || saved != true) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(successMessage)));
+    await _loadDashboard(showSpinner: false);
+  }
+
+  Future<void> _openBlockedDates(OrganizationModel organization) async {
+    HapticFeedback.lightImpact();
+    await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _BlockedDatesSheet(organization: organization),
+    );
+    if (!mounted) return;
+    await _loadDashboard(showSpinner: false);
+  }
+
+  Future<void> _openChangePassword() async {
+    HapticFeedback.lightImpact();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _ChangePasswordDialog(),
+    );
+    if (!mounted || saved != true) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Password updated.')));
+  }
+
+  Future<void> _confirmSignOut() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign out of BookMySlot?'),
+        content: const Text(
+          'You will need to sign in again to manage your business.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Sign out'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await context.read<AuthProvider>().logout();
+  }
+
   Future<void> _openCreateBusiness() async {
     HapticFeedback.lightImpact();
     await Navigator.of(context).push(
@@ -167,7 +235,10 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (_) => _SlotFormSheet(existing: existing),
+      builder: (_) => _SlotFormSheet(
+        existing: existing,
+        defaultSlotDuration: _organization?.defaultSlotDuration ?? 30,
+      ),
     );
     if (!mounted || saved == null) return;
     setState(() => _error = null);
@@ -427,18 +498,22 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                     for (var i = 0; i < filtered.length; i++)
                       Padding(
                         padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: SlotCard(
-                              slot: filtered[i],
-                              trailing: _buildSlotActions(filtered[i], busy),
-                            )
-                            .animate(delay: (i * 30).ms)
-                            .fadeIn(duration: 220.ms, curve: Curves.easeOut)
-                            .slideY(
-                              begin: 0.04,
-                              end: 0,
-                              duration: 220.ms,
-                              curve: Curves.easeOutCubic,
-                            ),
+                        child:
+                            SlotCard(
+                                  slot: filtered[i],
+                                  trailing: _buildSlotActions(
+                                    filtered[i],
+                                    busy,
+                                  ),
+                                )
+                                .animate(delay: (i * 30).ms)
+                                .fadeIn(duration: 220.ms, curve: Curves.easeOut)
+                                .slideY(
+                                  begin: 0.04,
+                                  end: 0,
+                                  duration: 220.ms,
+                                  curve: Curves.easeOutCubic,
+                                ),
                       ),
                 ],
               ),
@@ -471,6 +546,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Text('BUSINESS', style: textTheme.titleMedium),
+                  const SizedBox(height: AppSpacing.sm),
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(AppSpacing.md),
@@ -561,7 +638,93 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  Text('Appearance', style: textTheme.titleMedium),
+                  Text('PUBLIC BOOKING SETTINGS', style: textTheme.titleMedium),
+                  const SizedBox(height: AppSpacing.sm),
+                  Card(
+                    child: Column(
+                      children: [
+                        _AdminSettingsTile(
+                          key: const ValueKey('admin-working-hours'),
+                          icon: Icons.schedule_outlined,
+                          title: 'Working Hours',
+                          subtitle: 'Manage availability',
+                          onTap: () => _openSettingsSheet(
+                            builder: (_) =>
+                                _WorkingHoursSheet(organization: organization),
+                            successMessage: 'Working hours updated.',
+                          ),
+                        ),
+                        const Divider(
+                          height: 1,
+                          indent: AppSpacing.md,
+                          endIndent: AppSpacing.md,
+                        ),
+                        _AdminSettingsTile(
+                          key: const ValueKey('admin-appointment-settings'),
+                          icon: Icons.timer_outlined,
+                          title: 'Appointment Settings',
+                          subtitle: 'Duration and booking window',
+                          onTap: () => _openSettingsSheet(
+                            builder: (_) => _AppointmentSettingsSheet(
+                              organization: organization,
+                            ),
+                            successMessage: 'Appointment settings updated.',
+                          ),
+                        ),
+                        const Divider(
+                          height: 1,
+                          indent: AppSpacing.md,
+                          endIndent: AppSpacing.md,
+                        ),
+                        _AdminSettingsTile(
+                          key: const ValueKey('admin-booking-policies'),
+                          icon: Icons.policy_outlined,
+                          title: 'Booking Policies',
+                          subtitle: 'Cancellation cutoff & rules',
+                          onTap: () => _openSettingsSheet(
+                            builder: (_) => _BookingPoliciesSheet(
+                              organization: organization,
+                            ),
+                            successMessage: 'Booking policies updated.',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text('ORGANIZATION SETTINGS', style: textTheme.titleMedium),
+                  const SizedBox(height: AppSpacing.sm),
+                  Card(
+                    child: Column(
+                      children: [
+                        _AdminSettingsTile(
+                          key: const ValueKey('admin-notifications'),
+                          icon: Icons.notifications_outlined,
+                          title: 'Notifications',
+                          subtitle: 'Manage business email alerts',
+                          onTap: () => _openSettingsSheet(
+                            builder: (_) =>
+                                _NotificationsSheet(organization: organization),
+                            successMessage: 'Notification settings updated.',
+                          ),
+                        ),
+                        const Divider(
+                          height: 1,
+                          indent: AppSpacing.md,
+                          endIndent: AppSpacing.md,
+                        ),
+                        _AdminSettingsTile(
+                          key: const ValueKey('admin-blocked-dates'),
+                          icon: Icons.event_busy_outlined,
+                          title: 'Blocked Dates',
+                          subtitle: 'Manage unavailable dates',
+                          onTap: () => _openBlockedDates(organization),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text('APPEARANCE', style: textTheme.titleMedium),
                   const SizedBox(height: AppSpacing.sm),
                   Card(
                     child: Padding(
@@ -601,15 +764,15 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  Text('Account', style: textTheme.titleMedium),
+                  Text('ACCOUNT', style: textTheme.titleMedium),
                   const SizedBox(height: AppSpacing.sm),
                   Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: Row(
                             children: [
                               Icon(
                                 Icons.person_outline,
@@ -638,10 +801,20 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: AppSpacing.md),
-                          OutlinedButton.icon(
-                            onPressed: () =>
-                                context.read<AuthProvider>().logout(),
+                        ),
+                        const Divider(height: 1),
+                        _AdminSettingsTile(
+                          key: const ValueKey('admin-change-password'),
+                          icon: Icons.lock_outline,
+                          title: 'Change Password',
+                          subtitle: 'Update your sign-in password',
+                          onTap: _openChangePassword,
+                        ),
+                        const Divider(height: 1),
+                        Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: OutlinedButton.icon(
+                            onPressed: _confirmSignOut,
                             style: OutlinedButton.styleFrom(
                               foregroundColor: scheme.error,
                               side: BorderSide(color: scheme.error, width: 1.5),
@@ -649,8 +822,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                             icon: const Icon(Icons.logout),
                             label: const Text('Sign Out'),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -1348,9 +1521,10 @@ String _initials(String name) {
 }
 
 class _SlotFormSheet extends StatefulWidget {
-  const _SlotFormSheet({this.existing});
+  const _SlotFormSheet({this.existing, this.defaultSlotDuration = 30});
 
   final Slot? existing;
+  final int defaultSlotDuration;
 
   @override
   State<_SlotFormSheet> createState() => _SlotFormSheetState();
@@ -1379,10 +1553,14 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
     _dateController = TextEditingController(
       text: formatSlotDate(formatIsoDate(_selectedDate)),
     );
-    _startController = TextEditingController(
-      text: existing?.startTime ?? '09:00',
+    final startText = existing?.startTime ?? '09:00';
+    _startController = TextEditingController(text: startText);
+    _endController = TextEditingController(
+      text:
+          existing?.endTime ??
+          _addMinutesToTime(startText, widget.defaultSlotDuration) ??
+          '10:00',
     );
-    _endController = TextEditingController(text: existing?.endTime ?? '10:00');
     _mode = existing?.mode ?? 'IN_PERSON';
   }
 
@@ -1438,6 +1616,13 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
     if (picked == null || !mounted) return;
     setState(() {
       controller.text = _formatTime(picked);
+      if (isStart && widget.existing == null) {
+        final computed = _addMinutesToTime(
+          _startController.text,
+          widget.defaultSlotDuration,
+        );
+        if (computed != null) _endController.text = computed;
+      }
     });
     _formKey.currentState?.validate();
   }
@@ -1734,6 +1919,1102 @@ class _SlotFormSheetState extends State<_SlotFormSheet> {
           ),
         ),
       ),
+    );
+  }
+}
+
+String? _addMinutesToTime(String hhmm, int minutes) {
+  final parts = hhmm.split(':');
+  final hour = parts.length == 2 ? int.tryParse(parts[0]) : null;
+  final minute = parts.length == 2 ? int.tryParse(parts[1]) : null;
+  if (hour == null ||
+      minute == null ||
+      hour < 0 ||
+      hour > 23 ||
+      minute < 0 ||
+      minute > 59) {
+    return null;
+  }
+  final total = hour * 60 + minute + minutes;
+  if (total >= 24 * 60) return null;
+  final endHour = (total ~/ 60).toString().padLeft(2, '0');
+  final endMinute = (total % 60).toString().padLeft(2, '0');
+  return '$endHour:$endMinute';
+}
+
+TimeOfDay _parseHhmm(String value) {
+  final parts = value.split(':');
+  final hour = parts.isNotEmpty ? int.tryParse(parts[0]) ?? 9 : 9;
+  final minute = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
+  return TimeOfDay(hour: hour.clamp(0, 23), minute: minute.clamp(0, 59));
+}
+
+class _AdminSettingsTile extends StatelessWidget {
+  const _AdminSettingsTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      leading: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: scheme.primaryContainer,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
+        child: Icon(icon, size: 20, color: scheme.primary),
+      ),
+      title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle!),
+      trailing: Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+      onTap: onTap,
+    );
+  }
+}
+
+class _SettingsSheetLayout extends StatelessWidget {
+  const _SettingsSheetLayout({
+    required this.title,
+    required this.subtitle,
+    required this.children,
+    required this.error,
+    required this.saving,
+    required this.onSave,
+    this.saveKey,
+    this.showSave = true,
+  });
+
+  final String title;
+  final String subtitle;
+  final List<Widget> children;
+  final String? error;
+  final bool saving;
+  final VoidCallback onSave;
+  final Key? saveKey;
+  final bool showSave;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.sm,
+            AppSpacing.lg,
+            AppSpacing.lg,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(title, style: textTheme.titleLarge),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  if (error != null) ...[
+                    ErrorBanner(message: error!),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  ...children,
+                  const SizedBox(height: AppSpacing.lg),
+                  if (showSave)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: saving
+                                ? null
+                                : () => Navigator.of(context).pop(),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: FilledButton(
+                            key: saveKey,
+                            onPressed: saving ? null : onSave,
+                            child: saving
+                                ? Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: scheme.onPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppSpacing.sm),
+                                      const Flexible(
+                                        child: Text(
+                                          'Savingâ€¦',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : const Text('Save changes'),
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(true),
+                      child: const Text('Done'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TimeButton extends StatelessWidget {
+  const _TimeButton({
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+      ),
+      icon: const Icon(Icons.schedule_outlined, size: 16),
+      label: Text(
+        '$label $value',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+}
+
+class _WorkingHoursSheet extends StatefulWidget {
+  const _WorkingHoursSheet({required this.organization});
+
+  final OrganizationModel organization;
+
+  @override
+  State<_WorkingHoursSheet> createState() => _WorkingHoursSheetState();
+}
+
+class _WorkingHoursSheetState extends State<_WorkingHoursSheet> {
+  static const List<(String, String)> _days = [
+    ('mon', 'Monday'),
+    ('tue', 'Tuesday'),
+    ('wed', 'Wednesday'),
+    ('thu', 'Thursday'),
+    ('fri', 'Friday'),
+    ('sat', 'Saturday'),
+    ('sun', 'Sunday'),
+  ];
+
+  late final Map<String, WorkingDayHours> _hours;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.organization.workingHours;
+    _hours = {
+      for (final day in _days)
+        day.$1: existing == null
+            ? WorkingDayHours(
+                enabled: day.$1 != 'sat' && day.$1 != 'sun',
+                open: '09:00',
+                close: '18:00',
+              )
+            : (existing[day.$1] ??
+                  const WorkingDayHours(
+                    enabled: false,
+                    open: '09:00',
+                    close: '18:00',
+                  )),
+    };
+  }
+
+  void _toggleDay(String key, bool enabled) {
+    final current = _hours[key]!;
+    setState(() {
+      _hours[key] = WorkingDayHours(
+        enabled: enabled,
+        open: current.open,
+        close: current.close,
+      );
+    });
+  }
+
+  Future<void> _pickTime(String key, {required bool isOpen}) async {
+    final day = _hours[key]!;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _parseHhmm(isOpen ? day.open : day.close),
+      helpText: isOpen ? 'Opening time' : 'Closing time',
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final value =
+        '${picked.hour.toString().padLeft(2, '0')}:'
+        '${picked.minute.toString().padLeft(2, '0')}';
+    setState(() {
+      _hours[key] = WorkingDayHours(
+        enabled: day.enabled,
+        open: isOpen ? value : day.open,
+        close: isOpen ? day.close : value,
+      );
+    });
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final invalid = _hours.entries.any(
+      (entry) =>
+          entry.value.enabled &&
+          entry.value.open.compareTo(entry.value.close) >= 0,
+    );
+    if (invalid) {
+      setState(() => _error = 'Closing time must be after opening time.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await context.read<OrganizationProvider>().updateMyOrganization(
+        workingHours: Map<String, WorkingDayHours>.from(_hours),
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Widget _dayRow(String key, String label, TextTheme textTheme) {
+    final day = _hours[key]!;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(label, style: textTheme.titleMedium)),
+              Switch(
+                key: ValueKey('working-day-$key'),
+                value: day.enabled,
+                onChanged: _saving ? null : (value) => _toggleDay(key, value),
+              ),
+            ],
+          ),
+          if (day.enabled)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _TimeButton(
+                      label: 'Opens',
+                      value: day.open,
+                      onTap: _saving
+                          ? null
+                          : () => _pickTime(key, isOpen: true),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: _TimeButton(
+                      label: 'Closes',
+                      value: day.close,
+                      onTap: _saving
+                          ? null
+                          : () => _pickTime(key, isOpen: false),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return _SettingsSheetLayout(
+      title: 'Working Hours',
+      subtitle: 'Set the days and hours customers can book appointments.',
+      error: _error,
+      saving: _saving,
+      onSave: _save,
+      saveKey: const ValueKey('working-hours-save'),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
+            ),
+            child: Column(
+              children: [
+                for (var i = 0; i < _days.length; i++) ...[
+                  if (i > 0) const Divider(height: 1),
+                  _dayRow(_days[i].$1, _days[i].$2, textTheme),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AppointmentSettingsSheet extends StatefulWidget {
+  const _AppointmentSettingsSheet({required this.organization});
+
+  final OrganizationModel organization;
+
+  @override
+  State<_AppointmentSettingsSheet> createState() =>
+      _AppointmentSettingsSheetState();
+}
+
+class _AppointmentSettingsSheetState extends State<_AppointmentSettingsSheet> {
+  static const List<int> _durationOptions = [15, 30, 45, 60, 90];
+  static const List<int> _advanceOptions = [7, 14, 30, 60, 90];
+
+  late int _duration;
+  late int _advanceDays;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _duration = widget.organization.defaultSlotDuration;
+    _advanceDays = widget.organization.advanceBookingDays;
+  }
+
+  List<int> _options(List<int> defaults, int current) =>
+      ({...defaults, current}.toList()..sort());
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await context.read<OrganizationProvider>().updateMyOrganization(
+        defaultSlotDuration: _duration,
+        advanceBookingDays: _advanceDays,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return _SettingsSheetLayout(
+      title: 'Appointment Settings',
+      subtitle: 'Choose the typical slot length and how far ahead customers can book.',
+      error: _error,
+      saving: _saving,
+      onSave: _save,
+      saveKey: const ValueKey('appointment-settings-save'),
+      children: [
+        Text('Default Slot Duration', style: textTheme.titleMedium),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            for (final minutes in _options(_durationOptions, _duration))
+              ChoiceChip(
+                label: Text('$minutes min'),
+                selected: _duration == minutes,
+                onSelected: _saving
+                    ? null
+                    : (_) => setState(() => _duration = minutes),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        Text('Advance Booking Limit', style: textTheme.titleMedium),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            for (final days in _options(_advanceOptions, _advanceDays))
+              ChoiceChip(
+                label: Text('$days days'),
+                selected: _advanceDays == days,
+                onSelected: _saving
+                    ? null
+                    : (_) => setState(() => _advanceDays = days),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          'New slots default to $_duration minutes. Customers can book up to $_advanceDays days ahead.',
+          style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+}
+
+class _BookingPoliciesSheet extends StatefulWidget {
+  const _BookingPoliciesSheet({required this.organization});
+
+  final OrganizationModel organization;
+
+  @override
+  State<_BookingPoliciesSheet> createState() => _BookingPoliciesSheetState();
+}
+
+class _BookingPoliciesSheetState extends State<_BookingPoliciesSheet> {
+  static const List<int> _cutoffOptions = [0, 2, 6, 12, 24, 48];
+
+  late int _cutoffHours;
+  late final TextEditingController _noteController;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _cutoffHours = widget.organization.cancellationCutoffHours;
+    _noteController = TextEditingController(
+      text: widget.organization.cancellationPolicyNote ?? '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  String _cutoffLabel(int hours) => hours == 0 ? 'Anytime (0h)' : '${hours}h';
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await context.read<OrganizationProvider>().updateMyOrganization(
+        cancellationCutoffHours: _cutoffHours,
+        cancellationPolicyNote: _noteController.text,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return _SettingsSheetLayout(
+      title: 'Booking Policies',
+      subtitle: 'Tell customers when they can cancel. This appears on the confirmation screen.',
+      error: _error,
+      saving: _saving,
+      onSave: _save,
+      saveKey: const ValueKey('booking-policies-save'),
+      children: [
+        Text('Cancellation Cutoff', style: textTheme.titleMedium),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            for (final hours in {
+              ..._cutoffOptions,
+              _cutoffHours,
+            }.toList()..sort())
+              ChoiceChip(
+                label: Text(_cutoffLabel(hours)),
+                selected: _cutoffHours == hours,
+                onSelected: _saving
+                    ? null
+                    : (_) => setState(() => _cutoffHours = hours),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        TextFormField(
+          key: const ValueKey('booking-policy-note'),
+          controller: _noteController,
+          enabled: !_saving,
+          maxLength: 300,
+          minLines: 2,
+          maxLines: 3,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Public policy note (optional)',
+            hintText:
+                'e.g. Free cancellation up to 24 hours before the appointment.',
+            alignLabelWithHint: true,
+          ),
+        ),
+        Text(
+          _cutoffHours > 0
+              ? 'Customers will see a free cancellation window of $_cutoffHours hours.'
+              : 'Customers can cancel anytime before the appointment.',
+          style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+}
+
+class _NotificationsSheet extends StatefulWidget {
+  const _NotificationsSheet({required this.organization});
+
+  final OrganizationModel organization;
+
+  @override
+  State<_NotificationsSheet> createState() => _NotificationsSheetState();
+}
+
+class _NotificationsSheetState extends State<_NotificationsSheet> {
+  late bool _newBooking;
+  late bool _cancellation;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _newBooking = widget.organization.notifyOnNewBooking;
+    _cancellation = widget.organization.notifyOnCancellation;
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await context.read<OrganizationProvider>().updateMyOrganization(
+        notifyOnNewBooking: _newBooking,
+        notifyOnCancellation: _cancellation,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsSheetLayout(
+      title: 'Notifications',
+      subtitle: 'Choose which business email alerts you receive.',
+      error: _error,
+      saving: _saving,
+      onSave: _save,
+      saveKey: const ValueKey('notifications-save'),
+      children: [
+        Card(
+          child: Column(
+            children: [
+              SwitchListTile(
+                key: const ValueKey('notify-new-booking'),
+                title: const Text('New Booking Alerts'),
+                subtitle: const Text('Email when a customer books a slot'),
+                value: _newBooking,
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _newBooking = value),
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                key: const ValueKey('notify-on-cancellation'),
+                title: const Text('Cancellation Alerts'),
+                subtitle: const Text('Email when a customer cancels a booking'),
+                value: _cancellation,
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _cancellation = value),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _BlockedDatesSheet extends StatefulWidget {
+  const _BlockedDatesSheet({required this.organization});
+
+  final OrganizationModel organization;
+
+  @override
+  State<_BlockedDatesSheet> createState() => _BlockedDatesSheetState();
+}
+
+class _BlockedDatesSheetState extends State<_BlockedDatesSheet> {
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    try {
+      await context.read<OrganizationProvider>().fetchBlockedDates();
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Future<void> _add() async {
+    await showDialog<bool>(
+      context: context,
+      builder: (_) => const _AddBlockedDateDialog(),
+    );
+  }
+
+  Future<void> _remove(BlockedDateModel item) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await context.read<OrganizationProvider>().removeBlockedDate(item.id);
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = error.toString().replaceFirst('Exception: ', ''),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final blockedDates = context.watch<OrganizationProvider>().blockedDates;
+    final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return _SettingsSheetLayout(
+      title: 'Blocked Dates',
+      subtitle: 'Dates when customers cannot book appointments. Reasons stay private.',
+      error: _error,
+      saving: false,
+      showSave: false,
+      onSave: () {},
+      children: [
+        if (_loading)
+          const Padding(
+            padding: EdgeInsets.all(AppSpacing.lg),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else ...[
+          if (blockedDates.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+              child: Text(
+                'No blocked dates yet.',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            )
+          else
+            Card(
+              child: Column(
+                children: [
+                  for (var i = 0; i < blockedDates.length; i++) ...[
+                    if (i > 0) const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.event_busy_outlined),
+                      title: Text(formatSlotDate(blockedDates[i].date)),
+                      subtitle: blockedDates[i].reason == null
+                          ? const Text('Private blocked date')
+                          : Text(blockedDates[i].reason!),
+                      trailing: IconButton(
+                        key: ValueKey(
+                          'blocked-date-delete-${blockedDates[i].id}',
+                        ),
+                        tooltip: 'Remove blocked date',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: _busy
+                            ? null
+                            : () => _remove(blockedDates[i]),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          const SizedBox(height: AppSpacing.md),
+          OutlinedButton.icon(
+            key: const ValueKey('add-blocked-date'),
+            onPressed: _loading || _busy ? null : _add,
+            icon: const Icon(Icons.add),
+            label: const Text('Add Blocked Date'),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _AddBlockedDateDialog extends StatefulWidget {
+  const _AddBlockedDateDialog();
+
+  @override
+  State<_AddBlockedDateDialog> createState() => _AddBlockedDateDialogState();
+}
+
+class _AddBlockedDateDialogState extends State<_AddBlockedDateDialog> {
+  late DateTime _date;
+  late final TextEditingController _dateController;
+  final _reasonController = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _date = dateOnly(DateTime.now());
+    _dateController = TextEditingController(
+      text: formatSlotDate(formatIsoDate(_date)),
+    );
+  }
+
+  @override
+  void dispose() {
+    _dateController.dispose();
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    if (_saving) return;
+    final today = dateOnly(DateTime.now());
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date.isBefore(today) ? today : _date,
+      firstDate: today,
+      lastDate: DateTime(today.year + 2, 12, 31),
+      helpText: 'Select blocked date',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _date = dateOnly(picked);
+      _dateController.text = formatSlotDate(formatIsoDate(_date));
+    });
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await context.read<OrganizationProvider>().addBlockedDate(
+        date: formatIsoDate(_date),
+        reason: _reasonController.text,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add Blocked Date'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_error != null) ...[
+              ErrorBanner(message: _error!),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            TextFormField(
+              key: const ValueKey('blocked-date-field'),
+              controller: _dateController,
+              readOnly: true,
+              enabled: !_saving,
+              onTap: _pickDate,
+              decoration: const InputDecoration(
+                labelText: 'Date',
+                prefixIcon: Icon(Icons.calendar_today_outlined),
+                suffixIcon: Icon(Icons.arrow_drop_down),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextFormField(
+              key: const ValueKey('blocked-date-reason'),
+              controller: _reasonController,
+              enabled: !_saving,
+              maxLength: 200,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Private reason (optional)',
+                hintText: 'e.g. Team retreat',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const ValueKey('blocked-date-submit'),
+          onPressed: _saving ? null : _submit,
+          child: _saving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Add date'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ChangePasswordDialog extends StatefulWidget {
+  const _ChangePasswordDialog();
+
+  @override
+  State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+}
+
+class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _currentController = TextEditingController();
+  final _newController = TextEditingController();
+  final _confirmController = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _currentController.dispose();
+    _newController.dispose();
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving || !_formKey.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await context.read<AuthProvider>().changePassword(
+        currentPassword: _currentController.text,
+        newPassword: _newController.text,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Change Password'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_error != null) ...[
+                ErrorBanner(message: _error!),
+                const SizedBox(height: AppSpacing.md),
+              ],
+              TextFormField(
+                key: const ValueKey('admin-password-current'),
+                controller: _currentController,
+                enabled: !_saving,
+                obscureText: true,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'Current Password',
+                ),
+                validator: (value) => (value == null || value.isEmpty)
+                    ? 'Current password is required'
+                    : null,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextFormField(
+                key: const ValueKey('admin-password-new'),
+                controller: _newController,
+                enabled: !_saving,
+                obscureText: true,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(labelText: 'New Password'),
+                validator: (value) => (value ?? '').length < 6
+                    ? 'New password must be at least 6 characters'
+                    : null,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextFormField(
+                key: const ValueKey('admin-password-confirm'),
+                controller: _confirmController,
+                enabled: !_saving,
+                obscureText: true,
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => _submit(),
+                decoration: const InputDecoration(
+                  labelText: 'Confirm New Password',
+                ),
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Please confirm your new password';
+                  }
+                  if (value != _newController.text) {
+                    return 'Passwords do not match';
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const ValueKey('admin-password-submit'),
+          onPressed: _saving ? null : _submit,
+          child: _saving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Update password'),
+        ),
+      ],
     );
   }
 }

@@ -85,6 +85,22 @@ class FakeBackend implements HttpClientAdapter {
         'address': '12 MG Road',
         'phone': '+91 98765 43210',
         'ownerId': 2,
+        'workingHours': {
+          'mon': {'enabled': true, 'open': '09:00', 'close': '18:00'},
+          'tue': {'enabled': true, 'open': '09:00', 'close': '18:00'},
+          'wed': {'enabled': true, 'open': '09:00', 'close': '18:00'},
+          'thu': {'enabled': true, 'open': '09:00', 'close': '18:00'},
+          'fri': {'enabled': true, 'open': '09:00', 'close': '18:00'},
+          'sat': {'enabled': true, 'open': '10:00', 'close': '14:00'},
+          'sun': {'enabled': false, 'open': '10:00', 'close': '14:00'},
+        },
+        'defaultSlotDuration': 30,
+        'advanceBookingDays': 30,
+        'cancellationCutoffHours': 24,
+        'cancellationPolicyNote':
+            'Please reschedule at least a day in advance.',
+        'notifyOnNewBooking': true,
+        'notifyOnCancellation': true,
         'createdAt': ago(380),
         'updatedAt': ago(380),
       },
@@ -97,6 +113,13 @@ class FakeBackend implements HttpClientAdapter {
         'address': '45 FC Road',
         'phone': '+91 91234 56789',
         'ownerId': 4,
+        'workingHours': null,
+        'defaultSlotDuration': 30,
+        'advanceBookingDays': 30,
+        'cancellationCutoffHours': 0,
+        'cancellationPolicyNote': null,
+        'notifyOnNewBooking': true,
+        'notifyOnCancellation': true,
         'createdAt': ago(360),
         'updatedAt': ago(360),
       },
@@ -109,6 +132,13 @@ class FakeBackend implements HttpClientAdapter {
         'address': '8 Hill Road',
         'phone': '+91 99887 76655',
         'ownerId': 5,
+        'workingHours': null,
+        'defaultSlotDuration': 30,
+        'advanceBookingDays': 30,
+        'cancellationCutoffHours': 0,
+        'cancellationPolicyNote': null,
+        'notifyOnNewBooking': true,
+        'notifyOnCancellation': true,
         'createdAt': ago(340),
         'updatedAt': ago(340),
       },
@@ -185,6 +215,7 @@ class FakeBackend implements HttpClientAdapter {
   final List<Map<String, dynamic>> organizations = [];
   final List<Map<String, dynamic>> slots = [];
   final List<Map<String, dynamic>> bookings = [];
+  final List<Map<String, dynamic>> blockedDates = [];
   final Map<String, int> tokens = {};
   final Map<int, String> meetingUrls = {};
   final Map<int, ({DateTime unlockAt, DateTime expiresAt})> meetingWindows = {};
@@ -343,6 +374,7 @@ class FakeBackend implements HttpClientAdapter {
   int _nextSlotId = 5;
   int _nextBookingId = 4;
   int _nextOrganizationId = 4;
+  int _nextBlockedDateId = 1;
   int _tokenCounter = 0;
 
   @override
@@ -405,9 +437,39 @@ class FakeBackend implements HttpClientAdapter {
     }).length;
   }
 
+  List<Map<String, dynamic>> _blockedDatesFor(int organizationId) =>
+      blockedDates
+          .where((item) => item['organizationId'] == organizationId)
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList()
+        ..sort((a, b) => (a['date'] as String).compareTo(b['date'] as String));
+
   Map<String, dynamic> _organizationJson(Map<String, dynamic> org) => {
-    ...org,
+    'id': org['id'],
+    'name': org['name'],
+    'category': org['category'],
+    'description': org['description'],
+    'city': org['city'],
+    'address': org['address'],
+    'phone': org['phone'],
+    'workingHours': org['workingHours'],
+    'defaultSlotDuration': org['defaultSlotDuration'] ?? 30,
+    'advanceBookingDays': org['advanceBookingDays'] ?? 30,
+    'cancellationCutoffHours': org['cancellationCutoffHours'] ?? 0,
+    'cancellationPolicyNote': org['cancellationPolicyNote'],
     'availableSlotsCount': _countAvailableSlots(org['id'] as int),
+  };
+
+  Map<String, dynamic> _myOrganizationJson(Map<String, dynamic> org) => {
+    ...org,
+    'workingHours': org['workingHours'],
+    'defaultSlotDuration': org['defaultSlotDuration'] ?? 30,
+    'advanceBookingDays': org['advanceBookingDays'] ?? 30,
+    'cancellationCutoffHours': org['cancellationCutoffHours'] ?? 0,
+    'cancellationPolicyNote': org['cancellationPolicyNote'],
+    'notifyOnNewBooking': org['notifyOnNewBooking'] ?? true,
+    'notifyOnCancellation': org['notifyOnCancellation'] ?? true,
+    'blockedDates': _blockedDatesFor(org['id'] as int),
   };
 
   Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
@@ -711,7 +773,85 @@ class FakeBackend implements HttpClientAdapter {
       if (organization == null) {
         return _error(404, 'Organization not found');
       }
-      return _json(200, {'organization': organization});
+      return _json(200, {'organization': _myOrganizationJson(organization)});
+    }
+
+    if (path == '/api/organizations/me/blocked-dates' && method == 'GET') {
+      if (!isAdmin) return _error(403, 'Admin access required');
+      final organization = organizations
+          .where((org) => org['ownerId'] == user['id'])
+          .firstOrNull;
+      if (organization == null) {
+        return _error(403, 'Please create your organization profile first');
+      }
+      return _json(200, {
+        'blockedDates': _blockedDatesFor(organization['id'] as int),
+      });
+    }
+
+    if (path == '/api/organizations/me/blocked-dates' && method == 'POST') {
+      if (!isAdmin) return _error(403, 'Admin access required');
+      final organization = organizations
+          .where((org) => org['ownerId'] == user['id'])
+          .firstOrNull;
+      if (organization == null) {
+        return _error(403, 'Please create your organization profile first');
+      }
+      final date = (body['date'] as String? ?? '').trim();
+      final reasonRaw = body['reason'];
+      final errors = <Map<String, String>>[];
+      if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)) {
+        errors.add({'path': 'date', 'message': 'Date must be YYYY-MM-DD'});
+      }
+      if (reasonRaw != null &&
+          (reasonRaw is! String || reasonRaw.trim().length > 200)) {
+        errors.add({
+          'path': 'reason',
+          'message': 'Reason must be at most 200 characters',
+        });
+      }
+      if (errors.isNotEmpty) return _validationError(errors);
+      final organizationId = organization['id'] as int;
+      if (blockedDates.any(
+        (item) =>
+            item['organizationId'] == organizationId && item['date'] == date,
+      )) {
+        return _error(409, 'This date is already blocked');
+      }
+      final reason = reasonRaw is String && reasonRaw.trim().isNotEmpty
+          ? reasonRaw.trim()
+          : null;
+      final blockedDate = {
+        'id': _nextBlockedDateId++,
+        'organizationId': organizationId,
+        'date': date,
+        'reason': reason,
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+      };
+      blockedDates.add(blockedDate);
+      return _json(201, {'blockedDate': blockedDate});
+    }
+
+    if (path.startsWith('/api/organizations/me/blocked-dates/') &&
+        method == 'DELETE') {
+      if (!isAdmin) return _error(403, 'Admin access required');
+      final organization = organizations
+          .where((org) => org['ownerId'] == user['id'])
+          .firstOrNull;
+      if (organization == null) {
+        return _error(403, 'Please create your organization profile first');
+      }
+      final id = int.tryParse(path.split('/').last);
+      if (id == null || id <= 0) {
+        return _error(400, 'Invalid blocked date id');
+      }
+      final index = blockedDates.indexWhere(
+        (item) =>
+            item['id'] == id && item['organizationId'] == organization['id'],
+      );
+      if (index == -1) return _error(404, 'Blocked date not found');
+      blockedDates.removeAt(index);
+      return _json(200, {'message': 'Blocked date removed'});
     }
 
     if (path == '/api/organizations/me' && method == 'PATCH') {
@@ -755,6 +895,150 @@ class FakeBackend implements HttpClientAdapter {
           'message': 'Too small: expected string to have >=1 characters',
         });
       }
+
+      Map<String, dynamic>? workingHoursUpdate;
+      if (body.containsKey('workingHours')) {
+        final raw = body['workingHours'];
+        if (raw is! Map) {
+          errors.add({'path': 'workingHours', 'message': 'Expected object'});
+        } else {
+          final normalized = <String, dynamic>{};
+          final timePattern = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
+          for (final entry in raw.entries) {
+            final key = entry.key.toString();
+            if (![
+              'mon',
+              'tue',
+              'wed',
+              'thu',
+              'fri',
+              'sat',
+              'sun',
+            ].contains(key)) {
+              errors.add({
+                'path': 'workingHours.$key',
+                'message': 'Invalid day key',
+              });
+              continue;
+            }
+            final value = entry.value;
+            if (value is! Map) {
+              errors.add({
+                'path': 'workingHours.$key',
+                'message': 'Expected object',
+              });
+              continue;
+            }
+            final enabled = value['enabled'];
+            final open = value['open'];
+            final close = value['close'];
+            if (enabled is! bool ||
+                open is! String ||
+                close is! String ||
+                !timePattern.hasMatch(open) ||
+                !timePattern.hasMatch(close)) {
+              errors.add({
+                'path': 'workingHours.$key',
+                'message': 'Invalid working hours',
+              });
+              continue;
+            }
+            if (enabled && open.compareTo(close) >= 0) {
+              errors.add({
+                'path': 'workingHours.$key',
+                'message': 'open must be before close',
+              });
+              continue;
+            }
+            normalized[key] = {
+              'enabled': enabled,
+              'open': open,
+              'close': close,
+            };
+          }
+          workingHoursUpdate = normalized;
+        }
+      }
+
+      int? defaultSlotDurationUpdate;
+      if (body.containsKey('defaultSlotDuration')) {
+        final value = body['defaultSlotDuration'];
+        if (value is! int || value < 10 || value > 240) {
+          errors.add({
+            'path': 'defaultSlotDuration',
+            'message': 'Duration must be between 10 and 240 minutes',
+          });
+        } else {
+          defaultSlotDurationUpdate = value;
+        }
+      }
+
+      int? advanceBookingDaysUpdate;
+      if (body.containsKey('advanceBookingDays')) {
+        final value = body['advanceBookingDays'];
+        if (value is! int || value < 1 || value > 365) {
+          errors.add({
+            'path': 'advanceBookingDays',
+            'message': 'Advance booking days must be between 1 and 365',
+          });
+        } else {
+          advanceBookingDaysUpdate = value;
+        }
+      }
+
+      int? cancellationCutoffHoursUpdate;
+      if (body.containsKey('cancellationCutoffHours')) {
+        final value = body['cancellationCutoffHours'];
+        if (value is! int || value < 0 || value > 168) {
+          errors.add({
+            'path': 'cancellationCutoffHours',
+            'message': 'Cutoff hours must be between 0 and 168',
+          });
+        } else {
+          cancellationCutoffHoursUpdate = value;
+        }
+      }
+
+      String? cancellationPolicyNoteUpdate;
+      if (body.containsKey('cancellationPolicyNote')) {
+        final value = body['cancellationPolicyNote'];
+        if (value != null && (value is! String || value.trim().length > 300)) {
+          errors.add({
+            'path': 'cancellationPolicyNote',
+            'message': 'Policy note must be at most 300 characters',
+          });
+        } else {
+          final trimmed = (value as String?)?.trim() ?? '';
+          cancellationPolicyNoteUpdate = trimmed.isEmpty ? null : trimmed;
+        }
+      }
+
+      bool? notifyOnNewBookingUpdate;
+      if (body.containsKey('notifyOnNewBooking')) {
+        final value = body['notifyOnNewBooking'];
+        if (value is! bool) {
+          errors.add({
+            'path': 'notifyOnNewBooking',
+            'message': 'Expected boolean',
+          });
+        } else {
+          notifyOnNewBookingUpdate = value;
+        }
+      }
+
+      bool? notifyOnCancellationUpdate;
+      if (body.containsKey('notifyOnCancellation')) {
+        final value = body['notifyOnCancellation'];
+        if (value is! bool) {
+          errors.add({
+            'path': 'notifyOnCancellation',
+            'message': 'Expected boolean',
+          });
+        } else {
+          notifyOnCancellationUpdate = value;
+        }
+      }
+
       if (errors.isNotEmpty) return _validationError(errors);
       if (body.containsKey('name')) organization['name'] = name;
       if (body.containsKey('category')) organization['category'] = category;
@@ -766,8 +1050,29 @@ class FakeBackend implements HttpClientAdapter {
       if (body.containsKey('phone')) {
         organization['phone'] = phone.isEmpty ? null : phone;
       }
+      if (body.containsKey('workingHours')) {
+        organization['workingHours'] = workingHoursUpdate;
+      }
+      if (defaultSlotDurationUpdate != null) {
+        organization['defaultSlotDuration'] = defaultSlotDurationUpdate;
+      }
+      if (advanceBookingDaysUpdate != null) {
+        organization['advanceBookingDays'] = advanceBookingDaysUpdate;
+      }
+      if (cancellationCutoffHoursUpdate != null) {
+        organization['cancellationCutoffHours'] = cancellationCutoffHoursUpdate;
+      }
+      if (body.containsKey('cancellationPolicyNote')) {
+        organization['cancellationPolicyNote'] = cancellationPolicyNoteUpdate;
+      }
+      if (notifyOnNewBookingUpdate != null) {
+        organization['notifyOnNewBooking'] = notifyOnNewBookingUpdate;
+      }
+      if (notifyOnCancellationUpdate != null) {
+        organization['notifyOnCancellation'] = notifyOnCancellationUpdate;
+      }
       organization['updatedAt'] = DateTime.now().toUtc().toIso8601String();
-      return _json(200, {'organization': organization});
+      return _json(200, {'organization': _myOrganizationJson(organization)});
     }
 
     if (path == '/api/organizations' && method == 'POST') {
@@ -817,6 +1122,13 @@ class FakeBackend implements HttpClientAdapter {
         'address': address,
         'phone': phone.isEmpty ? null : phone,
         'ownerId': user['id'],
+        'workingHours': null,
+        'defaultSlotDuration': 30,
+        'advanceBookingDays': 30,
+        'cancellationCutoffHours': 0,
+        'cancellationPolicyNote': null,
+        'notifyOnNewBooking': true,
+        'notifyOnCancellation': true,
         'createdAt': now,
         'updatedAt': now,
       };
@@ -826,7 +1138,7 @@ class FakeBackend implements HttpClientAdapter {
       tokens[token] = user['id'] as int;
       return _json(201, {
         'message': 'Organization created successfully',
-        'organization': organization,
+        'organization': _myOrganizationJson(organization),
         'user': _publicUser(user),
         'token': token,
       });

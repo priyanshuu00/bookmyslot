@@ -1082,6 +1082,126 @@ void main() {
       final myOrg = await organizations.fetchMyOrganization();
       expect(myOrg?.name, 'City Care Clinic');
     });
+
+    test(
+      'organization settings update public booking fields and private alerts',
+      () async {
+        await auth.login('admin@bookmyslot.com', 'admin123');
+        await organizations.fetchMyOrganization();
+
+        final workingHours = {
+          for (final day in workingDayKeys)
+            day: WorkingDayHours(
+              enabled: day != 'sun',
+              open: day == 'sat' ? '10:00' : '08:30',
+              close: day == 'sat' ? '14:00' : '17:30',
+            ),
+        };
+
+        final updated = await organizations.updateMyOrganization(
+          workingHours: workingHours,
+          defaultSlotDuration: 45,
+          advanceBookingDays: 60,
+          cancellationCutoffHours: 12,
+          cancellationPolicyNote: '  Please cancel early.  ',
+          notifyOnNewBooking: false,
+          notifyOnCancellation: false,
+        );
+
+        expect(updated.workingHours?['mon']?.open, '08:30');
+        expect(updated.workingHours?['sat']?.close, '14:00');
+        expect(updated.workingHours?['sun']?.enabled, isFalse);
+        expect(updated.defaultSlotDuration, 45);
+        expect(updated.advanceBookingDays, 60);
+        expect(updated.cancellationCutoffHours, 12);
+        expect(updated.cancellationPolicyNote, 'Please cancel early.');
+        expect(updated.notifyOnNewBooking, isFalse);
+        expect(updated.notifyOnCancellation, isFalse);
+        expect(organizations.myOrganization?.notifyOnNewBooking, isFalse);
+
+        final stored = backend.organizations.firstWhere(
+          (org) => org['id'] == 1,
+        );
+        expect(stored['defaultSlotDuration'], 45);
+        expect(stored['notifyOnCancellation'], isFalse);
+
+        final publicDetail = await organizations.fetchOrganization(1);
+        expect(publicDetail.defaultSlotDuration, 45);
+        expect(publicDetail.cancellationPolicyNote, 'Please cancel early.');
+        expect(publicDetail.workingHours?['mon']?.enabled, isTrue);
+
+        final client = testApiClientKeepingStorage(backend);
+        final response = await client.dio.get('/api/organizations/1');
+        final publicJson = Map<String, dynamic>.from(
+          (response.data as Map)['organization'] as Map,
+        );
+        expect(publicJson.containsKey('notifyOnNewBooking'), isFalse);
+        expect(publicJson.containsKey('notifyOnCancellation'), isFalse);
+        expect(publicJson.containsKey('blockedDates'), isFalse);
+        expect(publicJson.containsKey('ownerId'), isFalse);
+
+        final cleared = await organizations.updateMyOrganization(
+          cancellationPolicyNote: '   ',
+        );
+        expect(cleared.cancellationPolicyNote, isNull);
+        expect(
+          backend.requests.where(
+            (r) => r.startsWith('PATCH') && r.contains('/api/organizations/me'),
+          ),
+          hasLength(2),
+        );
+      },
+    );
+
+    test('blocked dates can be fetched, added, and removed', () async {
+      await auth.login('admin@bookmyslot.com', 'admin123');
+      expect(await organizations.fetchBlockedDates(), isEmpty);
+      expect(
+        backend.requests.any(
+          (r) =>
+              r.startsWith('GET') &&
+              r.contains('/api/organizations/me/blocked-dates'),
+        ),
+        isTrue,
+      );
+
+      final added = await organizations.addBlockedDate(
+        date: '2030-01-05',
+        reason: 'Team retreat',
+      );
+      expect(added.id, greaterThan(0));
+      expect(added.date, '2030-01-05');
+      expect(added.reason, 'Team retreat');
+      expect(organizations.blockedDates.map((item) => item.date), [
+        '2030-01-05',
+      ]);
+
+      final mine = await organizations.fetchMyOrganization();
+      expect(mine?.blockedDates.single.reason, 'Team retreat');
+      expect((await organizations.fetchBlockedDates()).single.id, added.id);
+
+      final publicDetail = await organizations.fetchOrganization(1);
+      expect(publicDetail.blockedDates, isEmpty);
+
+      await expectLater(
+        organizations.addBlockedDate(date: '2030-01-05'),
+        throwsA(
+          predicate((error) => error.toString().contains('already blocked')),
+        ),
+      );
+
+      await organizations.removeBlockedDate(added.id);
+      expect(organizations.blockedDates, isEmpty);
+      expect(await organizations.fetchBlockedDates(), isEmpty);
+      expect(
+        backend.requests.any(
+          (r) =>
+              r.startsWith('DELETE') &&
+              r.contains('/api/organizations/me/blocked-dates/${added.id}'),
+        ),
+        isTrue,
+      );
+    });
   });
 }
 

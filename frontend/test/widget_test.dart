@@ -1552,6 +1552,316 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'Organization detail shows public hours and policies without private settings',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final backend = FakeBackend();
+      backend.blockedDates.add({
+        'id': 1,
+        'organizationId': 1,
+        'date': '2030-01-01',
+        'reason': 'Private retreat',
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+      });
+      await _signInAs(tester, backend);
+
+      final card = find.byKey(const ValueKey('organization-card-1'));
+      await tester.ensureVisible(card);
+      await tester.pumpAndSettle();
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hours & Policies'), findsOneWidget);
+      expect(find.text('9:00 AM \u2013 6:00 PM'), findsNWidgets(5));
+      expect(find.text('10:00 AM \u2013 2:00 PM'), findsOneWidget);
+      expect(find.text('Closed'), findsOneWidget);
+      expect(find.text('Typical appointment: 30 min'), findsOneWidget);
+      expect(find.text('Advance booking: up to 30 days'), findsOneWidget);
+      expect(
+        find.text('Free cancellation up to 24 hours before the appointment.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Please reschedule at least a day in advance.'),
+        findsOneWidget,
+      );
+      expect(find.text('New Booking Alerts'), findsNothing);
+      expect(find.text('Cancellation Alerts'), findsNothing);
+      expect(find.textContaining('Private retreat'), findsNothing);
+
+      final slotCard = find.byType(SlotCard).first;
+      await tester.ensureVisible(slotCard);
+      await tester.pumpAndSettle();
+      await tester.tap(slotCard);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('booking-policy-callout')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          'Free cancellation up to 24 hours before the appointment.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Please reschedule at least a day in advance.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Admin Business tab sections update booking settings and blocked dates',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final backend = FakeBackend();
+      await _signInAs(tester, backend, admin: true);
+      await _openAdminTab(tester, 'Business');
+
+      for (final label in const [
+        'BUSINESS',
+        'PUBLIC BOOKING SETTINGS',
+        'ORGANIZATION SETTINGS',
+        'APPEARANCE',
+        'ACCOUNT',
+        'Working Hours',
+        'Manage availability',
+        'Appointment Settings',
+        'Duration and booking window',
+        'Booking Policies',
+        'Cancellation cutoff & rules',
+        'Notifications',
+        'Manage business email alerts',
+        'Blocked Dates',
+        'Manage unavailable dates',
+        'Change Password',
+        'Sign Out',
+      ]) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+
+      final workingHoursTile = find.byKey(
+        const ValueKey('admin-working-hours'),
+      );
+      await tester.ensureVisible(workingHoursTile);
+      await tester.pumpAndSettle();
+      await tester.tap(workingHoursTile);
+      await tester.pumpAndSettle();
+      final sundaySwitch = find.byKey(const ValueKey('working-day-sun'));
+      await tester.ensureVisible(sundaySwitch);
+      await tester.pumpAndSettle();
+      await tester.tap(sundaySwitch);
+      await tester.pumpAndSettle();
+      final workingSave = find.byKey(const ValueKey('working-hours-save'));
+      await tester.ensureVisible(workingSave);
+      await tester.pumpAndSettle();
+      await tester.tap(workingSave);
+      await tester.pumpAndSettle();
+      expect(find.text('Working hours updated.'), findsOneWidget);
+      expect(
+        backend.organizations.first['workingHours']['sun']['enabled'],
+        isTrue,
+      );
+
+      final appointmentTile = find.byKey(
+        const ValueKey('admin-appointment-settings'),
+      );
+      await tester.ensureVisible(appointmentTile);
+      await tester.pumpAndSettle();
+      await tester.tap(appointmentTile);
+      await tester.pumpAndSettle();
+      final durationChip = find.widgetWithText(ChoiceChip, '45 min');
+      await tester.ensureVisible(durationChip);
+      await tester.pumpAndSettle();
+      await tester.tap(durationChip);
+      await tester.pumpAndSettle();
+      final advanceChip = find.widgetWithText(ChoiceChip, '60 days');
+      await tester.ensureVisible(advanceChip);
+      await tester.pumpAndSettle();
+      await tester.tap(advanceChip);
+      await tester.pumpAndSettle();
+      final appointmentSave = find.byKey(
+        const ValueKey('appointment-settings-save'),
+      );
+      await tester.ensureVisible(appointmentSave);
+      await tester.pumpAndSettle();
+      await tester.tap(appointmentSave);
+      await tester.pumpAndSettle();
+      expect(find.text('Appointment settings updated.'), findsOneWidget);
+      expect(backend.organizations.first['defaultSlotDuration'], 45);
+      expect(backend.organizations.first['advanceBookingDays'], 60);
+
+      final policiesTile = find.byKey(const ValueKey('admin-booking-policies'));
+      await tester.ensureVisible(policiesTile);
+      await tester.pumpAndSettle();
+      await tester.tap(policiesTile);
+      await tester.pumpAndSettle();
+      final cutoffChip = find.widgetWithText(ChoiceChip, '12h');
+      await tester.ensureVisible(cutoffChip);
+      await tester.pumpAndSettle();
+      await tester.tap(cutoffChip);
+      await tester.pumpAndSettle();
+      final noteField = find.byKey(const ValueKey('booking-policy-note'));
+      await tester.ensureVisible(noteField);
+      await tester.enterText(
+        noteField,
+        'Free cancellation up to 12 hours before the appointment.',
+      );
+      final policiesSave = find.byKey(const ValueKey('booking-policies-save'));
+      await tester.ensureVisible(policiesSave);
+      await tester.pumpAndSettle();
+      await tester.tap(policiesSave);
+      await tester.pumpAndSettle();
+      expect(find.text('Booking policies updated.'), findsOneWidget);
+      expect(backend.organizations.first['cancellationCutoffHours'], 12);
+      expect(
+        backend.organizations.first['cancellationPolicyNote'],
+        'Free cancellation up to 12 hours before the appointment.',
+      );
+
+      final notificationsTile = find.byKey(
+        const ValueKey('admin-notifications'),
+      );
+      await tester.ensureVisible(notificationsTile);
+      await tester.pumpAndSettle();
+      await tester.tap(notificationsTile);
+      await tester.pumpAndSettle();
+      final newBookingSwitch = find.byKey(const ValueKey('notify-new-booking'));
+      await tester.ensureVisible(newBookingSwitch);
+      await tester.pumpAndSettle();
+      await tester.tap(newBookingSwitch);
+      await tester.pumpAndSettle();
+      final cancellationSwitch = find.byKey(
+        const ValueKey('notify-on-cancellation'),
+      );
+      await tester.ensureVisible(cancellationSwitch);
+      await tester.pumpAndSettle();
+      await tester.tap(cancellationSwitch);
+      await tester.pumpAndSettle();
+      final notificationsSave = find.byKey(
+        const ValueKey('notifications-save'),
+      );
+      await tester.ensureVisible(notificationsSave);
+      await tester.pumpAndSettle();
+      await tester.tap(notificationsSave);
+      await tester.pumpAndSettle();
+      expect(find.text('Notification settings updated.'), findsOneWidget);
+      expect(backend.organizations.first['notifyOnNewBooking'], isFalse);
+      expect(backend.organizations.first['notifyOnCancellation'], isFalse);
+
+      final blockedDatesTile = find.byKey(
+        const ValueKey('admin-blocked-dates'),
+      );
+      await tester.ensureVisible(blockedDatesTile);
+      await tester.pumpAndSettle();
+      await tester.tap(blockedDatesTile);
+      await tester.pumpAndSettle();
+      expect(find.text('No blocked dates yet.'), findsOneWidget);
+
+      final addBlockedDate = find.byKey(const ValueKey('add-blocked-date'));
+      await tester.ensureVisible(addBlockedDate);
+      await tester.pumpAndSettle();
+      await tester.tap(addBlockedDate);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('blocked-date-reason')),
+        'Team retreat',
+      );
+      await tester.tap(find.byKey(const ValueKey('blocked-date-submit')));
+      await tester.pumpAndSettle();
+      expect(find.text('Team retreat'), findsOneWidget);
+      expect(backend.blockedDates, hasLength(1));
+
+      final blockedId = backend.blockedDates.single['id'];
+      final deleteButton = find.byKey(
+        ValueKey('blocked-date-delete-$blockedId'),
+      );
+      await tester.ensureVisible(deleteButton);
+      await tester.pumpAndSettle();
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+      expect(backend.blockedDates, isEmpty);
+      expect(find.text('No blocked dates yet.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Admin Account section changes password and confirms sign out', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final backend = FakeBackend();
+    await _signInAs(tester, backend, admin: true);
+    await _openAdminTab(tester, 'Business');
+
+    final changePasswordTile = find.byKey(
+      const ValueKey('admin-change-password'),
+    );
+    await tester.ensureVisible(changePasswordTile);
+    await tester.pumpAndSettle();
+    await tester.tap(changePasswordTile);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('admin-password-current')),
+      'admin123',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('admin-password-new')),
+      'newpass1',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('admin-password-confirm')),
+      'newpass1',
+    );
+    final passwordSubmit = find.byKey(const ValueKey('admin-password-submit'));
+    await tester.ensureVisible(passwordSubmit);
+    await tester.pumpAndSettle();
+    await tester.tap(passwordSubmit);
+    await tester.pumpAndSettle();
+    expect(find.text('Password updated.'), findsOneWidget);
+    expect(
+      backend.users.firstWhere(
+        (user) => user['email'] == 'admin@bookmyslot.com',
+      )['password'],
+      'newpass1',
+    );
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    final signOutButton = find.widgetWithText(OutlinedButton, 'Sign Out');
+    await tester.ensureVisible(signOutButton);
+    await tester.pumpAndSettle();
+    await tester.tap(signOutButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Sign out of BookMySlot?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign out of BookMySlot?'), findsNothing);
+
+    await tester.ensureVisible(signOutButton);
+    await tester.pumpAndSettle();
+    await tester.tap(signOutButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Sign out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Admin wide layout uses NavigationRail', (
     WidgetTester tester,
   ) async {
